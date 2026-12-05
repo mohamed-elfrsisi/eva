@@ -27,6 +27,7 @@ builder.Services.AddFocusFlowAuthentication(builder.Environment);
 builder.Services.AddAuthorization(options => options.AddFocusFlowPolicies());
 builder.Services.Configure<AudienceOptions>(builder.Configuration.GetSection("Audience"));
 builder.Services.AddMemoryCache();
+builder.Services.AddResponseCompression(options => options.EnableForHttps = true);
 builder.Services.AddHttpClient<IGeoIpService, IpWhoIsGeoIpService>();
 builder.Services.AddSingleton<IPageVisitQueue, PageVisitQueue>();
 builder.Services.AddHostedService<PageVisitWriter>();
@@ -123,6 +124,7 @@ builder.Services.Configure<FormOptions>(options =>
 var app = builder.Build();
 
 app.UseSerilogRequestLogging();
+app.UseResponseCompression();
 app.UseMiddleware<RequestMetricsMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 

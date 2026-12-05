@@ -29,9 +29,9 @@ public class DashboardService : IDashboardService
             var weekStartUtc = ToUtc(weekStart);
             var weekEndUtc = ToUtc(weekEnd);
 
-            var dailyDone = await _uow.Tasks.CountCompletedBetweenAsync(userId, todayStartUtc, tomorrowStartUtc, cancellationToken);
-            var weeklyDone = await _uow.Tasks.CountCompletedBetweenAsync(userId, weekStartUtc, weekEndUtc, cancellationToken);
             var weekTasks = await _uow.Tasks.GetCompletedBetweenAsync(userId, weekStartUtc, weekEndUtc, cancellationToken);
+            var weeklyDone = weekTasks.Count;
+            var dailyDone = weekTasks.Count(t => t.CompletedAt.HasValue && t.CompletedAt.Value >= todayStartUtc && t.CompletedAt.Value < tomorrowStartUtc);
 
             var dailyGoal = await _uow.Goals.GetAsync(userId, GoalType.Daily, cancellationToken);
             var weeklyGoal = await _uow.Goals.GetAsync(userId, GoalType.Weekly, cancellationToken);

@@ -13,4 +13,6 @@ public interface IAdminModerationService
     Task<AdminWarningDto> CancelWarningAsync(string adminUserId, int warningId, string reason, CancellationToken cancellationToken = default);
     Task<Report> SubmitReportAsync(string reporterUserId, SubmitReportRequest request, CancellationToken cancellationToken = default);
     Task<ModerationAppeal> SubmitAppealAsync(string userId, SubmitAppealRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<AdminUserWarningDto>> GetMyWarningsAsync(string userId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<AdminAppealDto>> GetMyAppealsAsync(string userId, CancellationToken cancellationToken = default);
 }

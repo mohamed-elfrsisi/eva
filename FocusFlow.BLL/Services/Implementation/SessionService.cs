@@ -86,23 +86,24 @@ public class SessionService : ISessionService
                 StartedAt = now
             };
 
-            await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
-            await _uow.Sessions.AddAsync(session, cancellationToken);
-            await _uow.SaveChangesAsync(cancellationToken);
-
-            var participant = new SessionParticipant
+            await _uow.ExecuteInTransactionAsync(async ct =>
             {
-                SessionId = session.SessionId,
-                UserId = userId,
-                User = starter,
-                JoinedAt = now,
-                TasksCompleted = 0
-            };
-            await _uow.Participants.AddAsync(participant, cancellationToken);
-            await _uow.SaveChangesAsync(cancellationToken);
-            await AttachTasksAsync(participant, userId, request.TaskIds, cancellationToken);
-            await _uow.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+                await _uow.Sessions.AddAsync(session, ct);
+                await _uow.SaveChangesAsync(ct);
+
+                var participant = new SessionParticipant
+                {
+                    SessionId = session.SessionId,
+                    UserId = userId,
+                    User = starter,
+                    JoinedAt = now,
+                    TasksCompleted = 0
+                };
+                await _uow.Participants.AddAsync(participant, ct);
+                await _uow.SaveChangesAsync(ct);
+                await AttachTasksAsync(participant, userId, request.TaskIds, ct);
+                await _uow.SaveChangesAsync(ct);
+            }, cancellationToken);
 
             if (team is not null)
             {
@@ -326,37 +327,38 @@ public class SessionService : ISessionService
                 }
 
                 var now = _clock.UtcNow;
-                await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
-
-                var ordered = session.Participants
-                    .OrderByDescending(p => p.SessionTasks.Count(st => st.IsChecked))
-                    .ThenBy(p => p.JoinedAt)
-                    .ThenBy(p => p.ParticipantId)
-                    .ToList();
-                var ranked = RankingCalculator.Rank(ordered, p => p.SessionTasks.Count(st => st.IsChecked));
-
-                foreach (var (participant, rank) in ranked)
+                var ranked = await _uow.ExecuteInTransactionAsync(async ct =>
                 {
-                    participant.TasksCompleted = participant.SessionTasks.Count(st => st.IsChecked);
-                    participant.SessionRank = rank;
-                }
+                    var ordered = session.Participants
+                        .OrderByDescending(p => p.SessionTasks.Count(st => st.IsChecked))
+                        .ThenBy(p => p.JoinedAt)
+                        .ThenBy(p => p.ParticipantId)
+                        .ToList();
+                    var rankedList = RankingCalculator.Rank(ordered, p => p.SessionTasks.Count(st => st.IsChecked));
 
-                if (session.TeamId.HasValue)
-                {
-                    foreach (var participant in session.Participants)
+                    foreach (var (participant, rank) in rankedList)
                     {
-                        var member = await _uow.Teams.GetMembershipAsync(session.TeamId.Value, participant.UserId, cancellationToken);
-                        if (member is not null)
+                        participant.TasksCompleted = participant.SessionTasks.Count(st => st.IsChecked);
+                        participant.SessionRank = rank;
+                    }
+
+                    if (session.TeamId.HasValue)
+                    {
+                        foreach (var participant in session.Participants)
                         {
-                            member.TotalCompleted += participant.TasksCompleted;
+                            var member = await _uow.Teams.GetMembershipAsync(session.TeamId.Value, participant.UserId, ct);
+                            if (member is not null)
+                            {
+                                member.TotalCompleted += participant.TasksCompleted;
+                            }
                         }
                     }
-                }
 
-                session.Status = SessionStatus.Closed;
-                session.EndedAt = now;
-                await _uow.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
+                    session.Status = SessionStatus.Closed;
+                    session.EndedAt = now;
+                    await _uow.SaveChangesAsync(ct);
+                    return rankedList;
+                }, cancellationToken);
 
                 var results = ranked
                     .Select(r => new SessionResultDto(r.Item.UserId, r.Item.User.FullName, r.Item.TasksCompleted, r.Rank))

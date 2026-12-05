@@ -27,7 +27,10 @@ public interface IUnitOfWork
     IGenericRepository<Entities.ModerationAppeal> ModerationAppeals { get; }
     IGenericRepository<Entities.MessageInspection> MessageInspections { get; }
     IGenericRepository<Entities.PageVisit> PageVisits { get; }
+    IGenericRepository<Entities.PlatformSetting> PlatformSettings { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     Task<IUnitOfWorkTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default);
+    Task ExecuteInTransactionAsync(Func<CancellationToken, Task> action, CancellationToken cancellationToken = default);
+    Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken = default);
 }

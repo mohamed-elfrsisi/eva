@@ -7,6 +7,7 @@ public class AuthService : IAuthService
     private readonly ITokenService _tokens;
     private readonly IEmailQueue _emailQueue;
     private readonly AppOptions _appOptions;
+    private readonly IPlatformSettingsService? _platformSettings;
     private readonly PasswordHasher<User> _hasher = new();
 
     public AuthService(
@@ -14,13 +15,15 @@ public class AuthService : IAuthService
         IClock clock,
         ITokenService tokens,
         IEmailQueue emailQueue,
-        IOptions<AppOptions> appOptions)
+        IOptions<AppOptions> appOptions,
+        IPlatformSettingsService? platformSettings = null)
     {
         _uow = uow;
         _clock = clock;
         _tokens = tokens;
         _emailQueue = emailQueue;
         _appOptions = appOptions.Value;
+        _platformSettings = platformSettings;
     }
 
     /// <summary>
@@ -30,6 +33,14 @@ public class AuthService : IAuthService
     {
         try
         {
+            if (_platformSettings is not null)
+            {
+                var settings = await _platformSettings.GetAsync(cancellationToken);
+                if (!settings.AllowPublicRegistration)
+                {
+                    throw new ForbiddenException("Public registration is currently disabled by an administrator.", "registration_disabled");
+                }
+            }
             var fullName = InputValidator.RequiredText(request.FullName, "Full name", 2, 100);
             var email = InputValidator.NormalizeEmail(InputValidator.Email(request.Email));
             InputValidator.Password(request.Password);
@@ -50,23 +61,24 @@ public class AuthService : IAuthService
             };
             user.PasswordHash = _hasher.HashPassword(user, request.Password);
 
-            await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
-            await _uow.Users.AddAsync(user, cancellationToken);
-            await _uow.SaveChangesAsync(cancellationToken);
-
-            var rawToken = _tokens.CreateSecureToken();
-            await _uow.UserTokens.AddAsync(new UserToken
+            await _uow.ExecuteInTransactionAsync(async ct =>
             {
-                UserId = user.UserId,
-                TokenHash = _tokens.HashToken(rawToken),
-                TokenType = TokenType.Verify,
-                ExpiresAt = now.AddHours(24),
-                IsUsed = false
-            }, cancellationToken);
-            await _uow.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+                await _uow.Users.AddAsync(user, ct);
+                await _uow.SaveChangesAsync(ct);
 
-            SendVerificationEmail(user, rawToken);
+                var rawToken = _tokens.CreateSecureToken();
+                await _uow.UserTokens.AddAsync(new UserToken
+                {
+                    UserId = user.UserId,
+                    TokenHash = _tokens.HashToken(rawToken),
+                    TokenType = TokenType.Verify,
+                    ExpiresAt = now.AddHours(24),
+                    IsUsed = false
+                }, ct);
+                await _uow.SaveChangesAsync(ct);
+                SendVerificationEmail(user, rawToken);
+            }, cancellationToken);
+
             return new MessageResponse("Account created. Check your email to verify your account.");
         }
         catch (FocusFlow.BLL.Exception.AppException)

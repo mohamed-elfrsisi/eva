@@ -130,15 +130,16 @@ public class AdminTeamService : IAdminTeamService
         var text = InputValidator.RequiredText(reason, "Reason", 3, 2000);
         var team = await LoadTeamAsync(teamId, cancellationToken);
 
-        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
-        team.IsLocked = true;
-        team.LockReason = text;
-        team.LockedAt = _clock.UtcNow;
-        _uow.Teams.Update(team);
-        await _audit.WriteAsync(admin.UserId, admin.Email, "team.lock", "Team", team.TeamId.ToString(),
-            $"Locked {team.TeamName}. Reason: {text}", cancellationToken);
-        await _uow.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        await _uow.ExecuteInTransactionAsync(async ct =>
+        {
+            team.IsLocked = true;
+            team.LockReason = text;
+            team.LockedAt = _clock.UtcNow;
+            _uow.Teams.Update(team);
+            await _audit.WriteAsync(admin.UserId, admin.Email, "team.lock", "Team", team.TeamId.ToString(),
+                $"Locked {team.TeamName}. Reason: {text}", ct);
+            await _uow.SaveChangesAsync(ct);
+        }, cancellationToken);
         return await GetTeamAsync(teamId, cancellationToken);
     }
 
@@ -148,15 +149,16 @@ public class AdminTeamService : IAdminTeamService
         var text = InputValidator.RequiredText(reason, "Reason", 3, 2000);
         var team = await LoadTeamAsync(teamId, cancellationToken);
 
-        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
-        team.IsLocked = false;
-        team.LockReason = null;
-        team.LockedAt = null;
-        _uow.Teams.Update(team);
-        await _audit.WriteAsync(admin.UserId, admin.Email, "team.unlock", "Team", team.TeamId.ToString(),
-            $"Unlocked {team.TeamName}. Reason: {text}", cancellationToken);
-        await _uow.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        await _uow.ExecuteInTransactionAsync(async ct =>
+        {
+            team.IsLocked = false;
+            team.LockReason = null;
+            team.LockedAt = null;
+            _uow.Teams.Update(team);
+            await _audit.WriteAsync(admin.UserId, admin.Email, "team.unlock", "Team", team.TeamId.ToString(),
+                $"Unlocked {team.TeamName}. Reason: {text}", ct);
+            await _uow.SaveChangesAsync(ct);
+        }, cancellationToken);
         return await GetTeamAsync(teamId, cancellationToken);
     }
 
@@ -177,25 +179,171 @@ public class AdminTeamService : IAdminTeamService
             throw new ConflictException("A suspended or banned member cannot own a team.", "owner_inactive");
         }
 
-        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
-
-        foreach (var member in team.Members.Where(m => m.Role == TeamRole.Owner))
+        await _uow.ExecuteInTransactionAsync(async ct =>
         {
-            member.Role = TeamRole.Member;
-            _uow.TeamMembers.Update(member);
+            foreach (var member in team.Members.Where(m => m.Role == TeamRole.Owner))
+            {
+                member.Role = TeamRole.Member;
+                _uow.TeamMembers.Update(member);
+            }
+
+            newOwner.Role = TeamRole.Owner;
+            team.OwnerId = newOwner.UserId;
+            team.IsOwnerless = false;
+            _uow.TeamMembers.Update(newOwner);
+            _uow.Teams.Update(team);
+
+            await _audit.WriteAsync(admin.UserId, admin.Email, "team.ownership.transfer", "Team", team.TeamId.ToString(),
+                $"Transferred ownership of {team.TeamName} to {newOwner.User.FullName}. Reason: {text}", ct);
+
+            await _uow.SaveChangesAsync(ct);
+        }, cancellationToken);
+        return await GetTeamAsync(teamId, cancellationToken);
+    }
+
+    public async Task<AdminTeamDetailDto> CreateTeamAsync(string adminUserId, AdminCreateTeamRequest request, CancellationToken cancellationToken = default)
+    {
+        var admin = await LoadActiveAdminAsync(adminUserId, cancellationToken);
+        var name = InputValidator.RequiredText(request.TeamName, "Team name", 3, 80);
+        var studyMode = InputValidator.StudyMode(request.StudyMode);
+        var accessMode = string.IsNullOrWhiteSpace(request.AccessMode)
+            ? AccessMode.Closed
+            : Enum.TryParse<AccessMode>(request.AccessMode.Trim(), true, out var parsed)
+                ? parsed
+                : throw new ValidationException("Access mode must be Open or Closed.", new { field = "accessMode" });
+
+        if (await _uow.Teams.IsNameTakenAsync(name, cancellationToken))
+        {
+            throw new ConflictException("A team with this name already exists.", "team_name_taken");
         }
 
-        newOwner.Role = TeamRole.Owner;
-        team.OwnerId = newOwner.UserId;
-        team.IsOwnerless = false;
-        _uow.TeamMembers.Update(newOwner);
-        _uow.Teams.Update(team);
+        var owner = await _uow.Users.GetByIdAsync(request.OwnerUserId?.Trim() ?? string.Empty, cancellationToken)
+            ?? throw new NotFoundException("Selected owner user was not found.");
+        if (!owner.IsActive)
+        {
+            throw new ConflictException("A suspended or banned user cannot own a team.", "owner_inactive");
+        }
 
-        await _audit.WriteAsync(admin.UserId, admin.Email, "team.ownership.transfer", "Team", team.TeamId.ToString(),
-            $"Transferred ownership of {team.TeamName} to {newOwner.User.FullName}. Reason: {text}", cancellationToken);
+        var teamId = await _uow.ExecuteInTransactionAsync(async ct =>
+        {
+            var team = new Team
+            {
+                TeamName = name,
+                OwnerId = owner.UserId,
+                StudyMode = studyMode,
+                AccessMode = accessMode,
+                JoinToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(),
+                CreatedAt = _clock.UtcNow
+            };
+            await _uow.Teams.AddAsync(team, ct);
+            await _uow.SaveChangesAsync(ct);
 
-        await _uow.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+            await _uow.TeamMembers.AddAsync(new TeamMember
+            {
+                TeamId = team.TeamId,
+                UserId = owner.UserId,
+                Role = TeamRole.Owner,
+                JoinedAt = _clock.UtcNow,
+                TotalCompleted = 0
+            }, ct);
+            await _audit.WriteAsync(admin.UserId, admin.Email, "team.create", "Team", team.TeamId.ToString(),
+                $"Created team {team.TeamName} with owner {owner.Email}.", ct);
+            await _uow.SaveChangesAsync(ct);
+            return team.TeamId;
+        }, cancellationToken);
+
+        return await GetTeamAsync(teamId, cancellationToken);
+    }
+
+    public async Task<AdminTeamDetailDto> UpdateTeamAsync(string adminUserId, int teamId, AdminUpdateTeamRequest request, CancellationToken cancellationToken = default)
+    {
+        var admin = await LoadActiveAdminAsync(adminUserId, cancellationToken);
+        var name = InputValidator.RequiredText(request.TeamName, "Team name", 3, 80);
+        var studyMode = InputValidator.StudyMode(request.StudyMode);
+        var reason = InputValidator.RequiredText(request.Reason, "Reason", 3, 2000);
+        if (!Enum.TryParse<AccessMode>(request.AccessMode?.Trim(), true, out var accessMode))
+        {
+            throw new ValidationException("Access mode must be Open or Closed.", new { field = "accessMode" });
+        }
+
+        var team = await LoadTeamAsync(teamId, cancellationToken);
+        if (!string.Equals(team.TeamName, name, StringComparison.OrdinalIgnoreCase)
+            && await _uow.Teams.IsNameTakenAsync(name, cancellationToken))
+        {
+            throw new ConflictException("A team with this name already exists.", "team_name_taken");
+        }
+
+        await _uow.ExecuteInTransactionAsync(async ct =>
+        {
+            team.TeamName = name;
+            team.StudyMode = studyMode;
+            team.AccessMode = accessMode;
+            _uow.Teams.Update(team);
+            await _audit.WriteAsync(admin.UserId, admin.Email, "team.update", "Team", team.TeamId.ToString(),
+                $"Updated team {team.TeamName} ({studyMode}, {accessMode}). Reason: {reason}", ct);
+            await _uow.SaveChangesAsync(ct);
+        }, cancellationToken);
+
+        return await GetTeamAsync(teamId, cancellationToken);
+    }
+
+    public async Task<AdminTeamDetailDto> AddMemberAsync(string adminUserId, int teamId, AdminTeamMemberRequest request, CancellationToken cancellationToken = default)
+    {
+        var admin = await LoadActiveAdminAsync(adminUserId, cancellationToken);
+        var reason = InputValidator.RequiredText(request.Reason, "Reason", 3, 2000);
+        var team = await LoadTeamAsync(teamId, cancellationToken);
+        var target = await _uow.Users.GetByIdAsync(request.UserId?.Trim() ?? string.Empty, cancellationToken)
+            ?? throw new NotFoundException("User not found.");
+        if (!target.IsActive)
+        {
+            throw new ConflictException("A suspended or banned user cannot be added to a team.", "user_inactive");
+        }
+
+        var existing = await _uow.Teams.GetMembershipAsync(teamId, target.UserId, cancellationToken);
+        if (existing is not null)
+        {
+            throw new ConflictException("User is already a member of this team.", "already_member");
+        }
+
+        await _uow.ExecuteInTransactionAsync(async ct =>
+        {
+            await _uow.TeamMembers.AddAsync(new TeamMember
+            {
+                TeamId = teamId,
+                UserId = target.UserId,
+                Role = TeamRole.Member,
+                JoinedAt = _clock.UtcNow,
+                TotalCompleted = 0
+            }, ct);
+            await _audit.WriteAsync(admin.UserId, admin.Email, "team.member.add", "Team", team.TeamId.ToString(),
+                $"Added {target.Email} to {team.TeamName}. Reason: {reason}", ct);
+            await _uow.SaveChangesAsync(ct);
+        }, cancellationToken);
+
+        return await GetTeamAsync(teamId, cancellationToken);
+    }
+
+    public async Task<AdminTeamDetailDto> RemoveMemberAsync(string adminUserId, int teamId, string targetUserId, string reason, CancellationToken cancellationToken = default)
+    {
+        var admin = await LoadActiveAdminAsync(adminUserId, cancellationToken);
+        var text = InputValidator.RequiredText(reason, "Reason", 3, 2000);
+        var team = await LoadTeamAsync(teamId, cancellationToken);
+        var membership = await _uow.Teams.GetMembershipAsync(teamId, targetUserId, cancellationToken)
+            ?? throw new NotFoundException("Member not found in this team.");
+
+        if (team.OwnerId == targetUserId || membership.Role == TeamRole.Owner)
+        {
+            throw new ConflictException("Transfer team ownership before removing the current owner.", "cannot_remove_owner");
+        }
+
+        await _uow.ExecuteInTransactionAsync(async ct =>
+        {
+            _uow.TeamMembers.Remove(membership);
+            await _audit.WriteAsync(admin.UserId, admin.Email, "team.member.remove", "Team", team.TeamId.ToString(),
+                $"Removed user {targetUserId} from {team.TeamName}. Reason: {text}", ct);
+            await _uow.SaveChangesAsync(ct);
+        }, cancellationToken);
+
         return await GetTeamAsync(teamId, cancellationToken);
     }
 
@@ -205,28 +353,28 @@ public class AdminTeamService : IAdminTeamService
         var text = InputValidator.RequiredText(reason, "Reason", 3, 2000);
         var team = await LoadTeamAsync(teamId, cancellationToken);
 
-        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
-
-        var reports = await _uow.Reports.FindAsync(r => r.TeamId == teamId, cancellationToken);
-        foreach (var report in reports)
+        await _uow.ExecuteInTransactionAsync(async ct =>
         {
-            report.TeamId = null;
-            _uow.Reports.Update(report);
-        }
+            var reports = await _uow.Reports.FindAsync(r => r.TeamId == teamId, ct);
+            foreach (var report in reports)
+            {
+                report.TeamId = null;
+                _uow.Reports.Update(report);
+            }
 
-        var cases = await _uow.ModerationCases.FindAsync(c => c.TeamId == teamId, cancellationToken);
-        foreach (var moderationCase in cases)
-        {
-            moderationCase.TeamId = null;
-            _uow.ModerationCases.Update(moderationCase);
-        }
+            var cases = await _uow.ModerationCases.FindAsync(c => c.TeamId == teamId, ct);
+            foreach (var moderationCase in cases)
+            {
+                moderationCase.TeamId = null;
+                _uow.ModerationCases.Update(moderationCase);
+            }
 
-        _uow.Teams.Remove(team);
-        await _audit.WriteAsync(admin.UserId, admin.Email, "team.delete", "Team", team.TeamId.ToString(),
-            $"Deleted team {team.TeamName}. Reason: {text}. Moderation reports were preserved.", cancellationToken);
+            _uow.Teams.Remove(team);
+            await _audit.WriteAsync(admin.UserId, admin.Email, "team.delete", "Team", team.TeamId.ToString(),
+                $"Deleted team {team.TeamName}. Reason: {text}. Moderation reports were preserved.", ct);
 
-        await _uow.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+            await _uow.SaveChangesAsync(ct);
+        }, cancellationToken);
     }
 
     private async Task<AdminTeamListItemDto> BuildListItemAsync(Team team, CancellationToken cancellationToken)

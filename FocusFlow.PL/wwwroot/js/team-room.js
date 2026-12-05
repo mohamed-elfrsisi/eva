@@ -300,13 +300,68 @@
     }
     messages.forEach((message) => {
       const mine = isYou(message.senderId);
+      const metaChildren = [
+        UI.el("span", { class: "strong", text: mine ? "You" : message.senderName }),
+        UI.el("span", { text: UI.formatTime(message.sentAt) })
+      ];
+      if (!mine) {
+        const reportBtn = UI.el("button", {
+          type: "button",
+          class: "btn btn-ghost btn-sm",
+          style: "padding:1px 6px;font-size:11px;min-height:auto;margin-left:auto",
+          text: "Report"
+        });
+        reportBtn.addEventListener("click", () => openReportModal("Message", message.messageId, message.senderName));
+        metaChildren.push(reportBtn);
+      }
       chatList.appendChild(UI.el("div", { class: "chat-msg" + (mine ? " mine" : "") }, [
-        UI.el("div", { class: "chat-meta" }, [
-          UI.el("span", { class: "strong", text: mine ? "You" : message.senderName }),
-          UI.el("span", { text: UI.formatTime(message.sentAt) })
-        ]),
+        UI.el("div", { class: "chat-meta" }, metaChildren),
         UI.el("div", { class: "chat-bubble", text: message.content })
       ]));
+    });
+  }
+
+  function openReportModal(targetType, targetId, label) {
+    const reasons = ["Spam", "Harassment", "Bullying", "Hate Speech", "Inappropriate Content", "Malicious Links", "Threats", "Impersonation", "Other"];
+    const form = UI.el("form", { class: "stack" }, [
+      UI.el("div", { class: "field" }, [
+        UI.el("label", { text: "Reason" }),
+        UI.el("select", { class: "input", name: "reason" }, reasons.map((r) => UI.el("option", { value: r, text: r })))
+      ]),
+      UI.el("div", { class: "field" }, [
+        UI.el("label", { text: "Details (optional)" }),
+        UI.el("textarea", { class: "input", name: "details", rows: "3", placeholder: "Describe why you are reporting this " + targetType.toLowerCase() })
+      ])
+    ]);
+    UI.modal({
+      title: "Report " + targetType + (label ? " · " + label : ""),
+      body: form,
+      actions: [
+        { label: "Cancel", className: "btn-ghost" },
+        {
+          label: "Submit report",
+          className: "btn-danger",
+          onClick: async ({ close, button }) => {
+            const reason = form.querySelector('[name="reason"]').value;
+            const details = form.querySelector('[name="details"]').value.trim();
+            button.disabled = true;
+            try {
+              await Api.post("/moderation/reports", {
+                targetType: targetType,
+                targetId: targetId,
+                reason: reason,
+                details: details || null
+              });
+              UI.toast("Report submitted for admin review.", "success");
+              close();
+            } catch (error) {
+              UI.toast(error.message, "error");
+              button.disabled = false;
+            }
+            return false;
+          }
+        }
+      ]
     });
   }
 

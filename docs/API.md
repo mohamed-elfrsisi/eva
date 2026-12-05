@@ -194,3 +194,13 @@ All `userId`, `ownerId`, `senderId`, `startedBy`, `hostUserId` values in request
 
 ### Authorization policies
 `AdminOnly` plus one policy per admin permission (`ViewUsers`, `BanUsers`, `ReviewMessageReports`, ... see `FocusFlow.BLL/Security/Permissions.cs`). At this foundation stage every permission policy requires the `Admin` role; finer permission mapping is added with the admin module.
+
+### Admin Team Management, Settings & User Moderation Additions
+- `POST /api/admin/teams` (`CreateTeams`) — create a team with an active owner.
+- `PUT /api/admin/teams/{id}` (`UpdateTeams`) — update team name, study mode, and access mode (audited).
+- `POST /api/admin/teams/{id}/members` (`ManageTeamMembers`) — add an active user to a team (audited).
+- `DELETE /api/admin/teams/{id}/members/{userId}?reason=...` (`ManageTeamMembers`) — remove a non-owner member (audited).
+- `GET /api/admin/settings` (`ViewDashboard`) / `PUT /api/admin/settings` (`ManagePlatformSettings`) — read and update persisted platform settings (audited).
+- `POST /api/admin/performance/check` (`ViewPerformanceAnalytics`) — run a live DB + API probe.
+- `GET /api/moderation/warnings` (Authenticated user) — list the caller's own warnings and strikes.
+- `GET /api/moderation/appeals` (Authenticated user) — list the caller's own moderation appeals and decisions.

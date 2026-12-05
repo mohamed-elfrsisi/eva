@@ -193,7 +193,8 @@ public class ProfileService : IProfileService
             var deletedTeamIds = new HashSet<int>();
             var deletedSessionIds = new HashSet<int>();
 
-            await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
+            await _uow.ExecuteInTransactionAsync(async ct =>
+            {
 
             var ownedTeams = await _uow.Teams.Query()
                 .Include(t => t.Members)
@@ -390,7 +391,7 @@ public class ProfileService : IProfileService
 
             _uow.Users.Remove(user);
             await _uow.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            }, cancellationToken);
 
             foreach (var path in libraryPaths)
             {

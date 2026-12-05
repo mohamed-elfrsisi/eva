@@ -33,7 +33,8 @@ public class UnitOfWork : IUnitOfWork
         IGenericRepository<Entities.UserRestriction> userRestrictions,
         IGenericRepository<Entities.ModerationAppeal> moderationAppeals,
         IGenericRepository<Entities.MessageInspection> messageInspections,
-        IGenericRepository<Entities.PageVisit> pageVisits)
+        IGenericRepository<Entities.PageVisit> pageVisits,
+        IGenericRepository<Entities.PlatformSetting> platformSettings)
     {
         _context = context;
         Users = users;
@@ -61,6 +62,7 @@ public class UnitOfWork : IUnitOfWork
         ModerationAppeals = moderationAppeals;
         MessageInspections = messageInspections;
         PageVisits = pageVisits;
+        PlatformSettings = platformSettings;
     }
 
     public IUserRepository Users { get; }
@@ -88,6 +90,7 @@ public class UnitOfWork : IUnitOfWork
     public IGenericRepository<Entities.ModerationAppeal> ModerationAppeals { get; }
     public IGenericRepository<Entities.MessageInspection> MessageInspections { get; }
     public IGenericRepository<Entities.PageVisit> PageVisits { get; }
+    public IGenericRepository<Entities.PlatformSetting> PlatformSettings { get; }
 
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         => _context.SaveChangesAsync(cancellationToken);
@@ -96,6 +99,29 @@ public class UnitOfWork : IUnitOfWork
     {
         var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
         return new UnitOfWorkTransaction(transaction);
+    }
+
+    public async Task ExecuteInTransactionAsync(Func<CancellationToken, Task> action, CancellationToken cancellationToken = default)
+    {
+        var strategy = _context.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async ct =>
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+            await action(ct);
+            await transaction.CommitAsync(ct);
+        }, cancellationToken);
+    }
+
+    public async Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken = default)
+    {
+        var strategy = _context.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async ct =>
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+            var result = await action(ct);
+            await transaction.CommitAsync(ct);
+            return result;
+        }, cancellationToken);
     }
 
     private sealed class UnitOfWorkTransaction : IUnitOfWorkTransaction

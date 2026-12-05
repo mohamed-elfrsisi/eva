@@ -48,7 +48,9 @@ public class AdminDashboardService : IAdminDashboardService
             cancellationToken);
 
         var totalMessages = await _uow.TeamMessages.CountAsync(_ => true, cancellationToken);
+        var totalTasks = await _uow.Tasks.CountAsync(_ => true, cancellationToken);
         var totalTasksCompleted = await _uow.Tasks.CountAsync(t => t.IsDone, cancellationToken);
+        var pendingTasks = Math.Max(0, totalTasks - totalTasksCompleted);
         var auditEvents = await _uow.AuditLogs.CountAsync(_ => true, cancellationToken);
         var activeSessions = await _uow.Sessions.CountAsync(s => s.Status == SessionStatus.Active, cancellationToken);
 
@@ -73,7 +75,9 @@ public class AdminDashboardService : IAdminDashboardService
             Math.Round(studyMinutes / 60.0, 1),
             auditEvents,
             activeSessions,
-            now);
+            now,
+            totalTasks,
+            pendingTasks);
     }
 
     private async Task<double> UserStudyMinutesAllAsync(DateTime now, CancellationToken cancellationToken)

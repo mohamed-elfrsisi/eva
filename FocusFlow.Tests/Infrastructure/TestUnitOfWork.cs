@@ -35,7 +35,8 @@ internal static class TestUnitOfWork
             new GenericRepository<UserRestriction>(context),
             new GenericRepository<ModerationAppeal>(context),
             new GenericRepository<MessageInspection>(context),
-            new GenericRepository<PageVisit>(context));
+            new GenericRepository<PageVisit>(context),
+            new GenericRepository<PlatformSetting>(context));
 }
 
 internal sealed class FixedClock(DateTime utcNow) : IClock

@@ -5,9 +5,31 @@ namespace FocusFlow.BLL.Services.Implementation;
 public sealed class RequestMetricsCollector : IRequestMetricsCollector
 {
     private const int MaxSamples = 5000;
+    private const int MaxChecks = 10;
     private readonly object _sync = new();
     private readonly Queue<RequestMetricSample> _samples = new();
+    private readonly List<AdminPerformanceCheckDto> _checks = new();
     private readonly DateTime _startedAt = DateTime.UtcNow;
+
+    public void RecordCheck(AdminPerformanceCheckDto check)
+    {
+        lock (_sync)
+        {
+            _checks.Insert(0, check);
+            if (_checks.Count > MaxChecks)
+            {
+                _checks.RemoveRange(MaxChecks, _checks.Count - MaxChecks);
+            }
+        }
+    }
+
+    public IReadOnlyList<AdminPerformanceCheckDto> GetRecentChecks()
+    {
+        lock (_sync)
+        {
+            return _checks.ToList();
+        }
+    }
 
     public void Record(string method, string path, double elapsedMs, int statusCode)
     {
@@ -121,14 +143,19 @@ public class AdminPerformanceService : IAdminPerformanceService
 
         bool healthy;
         string healthStatus;
+        double dbLatencyMs = 0;
+        var dbSw = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             await _uow.Users.CountAsync(u => true, cancellationToken);
+            dbSw.Stop();
+            dbLatencyMs = Math.Round(dbSw.Elapsed.TotalMilliseconds, 1);
             healthy = true;
-            healthStatus = "Database reachable · application responding";
+            healthStatus = $"Database reachable ({dbLatencyMs} ms) · application responding";
         }
         catch (System.Exception ex)
         {
+            dbSw.Stop();
             healthy = false;
             healthStatus = "Health check failed: " + ex.GetType().Name;
         }
@@ -136,20 +163,54 @@ public class AdminPerformanceService : IAdminPerformanceService
         var databaseMetrics = new List<AdminMetricAvailabilityDto>
         {
             new("Database availability", healthy ? "Available" : "Unavailable", healthStatus),
-            new("Query execution time", "Unavailable", "Requires OpenTelemetry SQL instrumentation or SQL Server DMV sampling."),
+            new("Query execution time", healthy ? "Available" : "Unavailable", healthy ? $"Live probe latency: {dbLatencyMs} ms." : "Probe failed."),
             new("Slow queries", "Unavailable", "Requires query-store/DMV sampling; not enabled in this environment."),
             new("Failed connections", "Unavailable", "Requires SQL Server counter export (Prometheus/Grafana)."),
             new("Connection pool metrics", "Unavailable", "Requires OpenTelemetry connection-pool instrumentation."),
             new("Transaction failures", "Unavailable", "Requires SQL Server error counter export.")
         };
 
+        var cpuPct = 0.0;
+        string cpuDetail = "Measured from process CPU time.";
+        try
+        {
+            using var proc = System.Diagnostics.Process.GetCurrentProcess();
+            var totalMs = Math.Max(1.0, snapshot.Uptime.TotalMilliseconds * Environment.ProcessorCount);
+            cpuPct = Math.Round(Math.Clamp(proc.TotalProcessorTime.TotalMilliseconds * 100.0 / totalMs, 0.0, 100.0), 2);
+            cpuDetail = $"{cpuPct:0.00}% average across {Environment.ProcessorCount} vCPU(s).";
+        }
+        catch
+        {
+            cpuDetail = "Process CPU counter unavailable.";
+        }
+
+        var diskStatus = "Unavailable";
+        var diskDetail = "Drive info unavailable.";
+        try
+        {
+            var root = Path.GetPathRoot(AppContext.BaseDirectory) ?? "/";
+            var drive = new DriveInfo(root);
+            if (drive.IsReady && drive.TotalSize > 0)
+            {
+                var usedGb = (drive.TotalSize - drive.AvailableFreeSpace) / (1024.0 * 1024.0 * 1024.0);
+                var totalGb = drive.TotalSize / (1024.0 * 1024.0 * 1024.0);
+                var usedPct = Math.Round(usedGb * 100.0 / totalGb, 1);
+                diskStatus = "Available";
+                diskDetail = $"{usedGb:0.1} / {totalGb:0.1} GB used ({usedPct}%).";
+            }
+        }
+        catch
+        {
+            diskStatus = "Unavailable";
+        }
+
         var infrastructureMetrics = new List<AdminMetricAvailabilityDto>
         {
             new("Application uptime", "Available", $"Instrumented since {snapshot.StartedAt:u}."),
             new("Process memory", "Available", $"{snapshot.ProcessMemoryBytes / (1024.0 * 1024.0):0.0} MB working set."),
-            new("CPU usage", "Unavailable", "Requires host metrics exporter (Prometheus node exporter / OpenTelemetry)."),
-            new("Disk usage", "Unavailable", "Requires host metrics exporter."),
-            new("Network traffic", "Unavailable", "Requires host metrics exporter."),
+            new("CPU usage", "Available", cpuDetail),
+            new("Disk usage", diskStatus, diskDetail),
+            new("Network traffic", "Unavailable", "Requires host metrics exporter (Prometheus node exporter)."),
             new("Health check status", healthy ? "Available" : "Unavailable", healthStatus)
         };
 
@@ -170,7 +231,38 @@ public class AdminPerformanceService : IAdminPerformanceService
             snapshot.ProcessMemoryBytes,
             snapshot.ThreadCount,
             databaseMetrics,
-            infrastructureMetrics);
+            infrastructureMetrics,
+            dbLatencyMs,
+            _collector.GetRecentChecks());
+    }
+
+    public async Task<AdminPerformanceCheckDto> RunCheckAsync(string mode, CancellationToken cancellationToken = default)
+    {
+        var normalized = string.Equals(mode?.Trim(), "mobile", StringComparison.OrdinalIgnoreCase)
+            ? "Mobile"
+            : string.Equals(mode?.Trim(), "api", StringComparison.OrdinalIgnoreCase)
+                ? "API"
+                : "Desktop";
+
+        var perf = await GetPerformanceAsync(cancellationToken);
+        var penalty = Math.Min(35.0, perf.P50Ms / 25.0)
+            + Math.Min(30.0, perf.DbLatencyMs / 12.0)
+            + Math.Min(35.0, perf.ErrorRate * 3.0);
+        if (!perf.HealthHealthy) penalty = 90;
+        var score = (int)Math.Clamp(Math.Round(100.0 - penalty), 0, 100);
+        var memMb = perf.ProcessMemoryBytes / (1024 * 1024);
+
+        var result = new AdminPerformanceCheckDto(
+            DateTime.UtcNow,
+            normalized,
+            score,
+            perf.DbLatencyMs,
+            perf.P95Ms,
+            perf.ErrorRate,
+            memMb);
+
+        _collector.RecordCheck(result);
+        return result;
     }
 
     private static double Percentile(IReadOnlyList<double> ordered, int percentile)

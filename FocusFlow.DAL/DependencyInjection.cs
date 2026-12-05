@@ -45,6 +45,7 @@ public static class DependencyInjection
         services.AddScoped<IGenericRepository<FocusFlow.DAL.Entities.ModerationAppeal>, GenericRepository<FocusFlow.DAL.Entities.ModerationAppeal>>();
         services.AddScoped<IGenericRepository<FocusFlow.DAL.Entities.MessageInspection>, GenericRepository<FocusFlow.DAL.Entities.MessageInspection>>();
         services.AddScoped<IGenericRepository<FocusFlow.DAL.Entities.PageVisit>, GenericRepository<FocusFlow.DAL.Entities.PageVisit>>();
+        services.AddScoped<IGenericRepository<FocusFlow.DAL.Entities.PlatformSetting>, GenericRepository<FocusFlow.DAL.Entities.PlatformSetting>>();
         services.AddScoped<IUnitOfWork, UnitOfWorkImpl>();
 
         return services;

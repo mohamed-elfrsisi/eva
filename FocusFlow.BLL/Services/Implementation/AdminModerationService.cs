@@ -749,6 +749,46 @@ public class AdminModerationService : IAdminModerationService
         await Task.CompletedTask;
     }
 
+    public async Task<IReadOnlyList<AdminUserWarningDto>> GetMyWarningsAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        return await _uow.UserWarnings.Query().AsNoTracking()
+            .Where(w => w.UserId == userId)
+            .OrderByDescending(w => w.IssuedAt)
+            .Select(w => new AdminUserWarningDto(
+                w.UserWarningId,
+                w.WarningNumber,
+                w.ViolationType.ToString(),
+                w.IsStrike,
+                w.Reason,
+                w.Status.ToString(),
+                w.IssuedByUserId,
+                w.IssuedAt,
+                w.EvidenceReference))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<AdminAppealDto>> GetMyAppealsAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        var appeals = await _uow.ModerationAppeals.Query().AsNoTracking()
+            .Include(a => a.User)
+            .Where(a => a.UserId == userId)
+            .OrderByDescending(a => a.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        return appeals.Select(a => new AdminAppealDto(
+            a.ModerationAppealId,
+            a.UserId,
+            a.User?.FullName ?? "Unknown",
+            a.User?.Email ?? string.Empty,
+            a.UserWarningId.HasValue ? $"Warning #{a.UserWarningId}" : a.UserRestrictionId.HasValue ? $"Restriction #{a.UserRestrictionId}" : "Account",
+            a.Reason,
+            a.Status.ToString(),
+            a.CreatedAt,
+            a.ReviewedByUserId,
+            a.ReviewedAt,
+            a.DecisionReason)).ToList();
+    }
+
     private static void MarkResolved(Report report, string adminUserId, DateTime now)
     {
         report.ResolvedByUserId = adminUserId;

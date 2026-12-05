@@ -4,6 +4,42 @@
 
   const page = document.body.dataset.page || "";
   const authMode = document.body.dataset.auth || "required";
+
+  (function applyUserAccent() {
+    const accents = {
+      purple: { primary: "#5B5BD6", dark: "#4747B8", soft: "#EFEBF8", bg: "#F8F4EC", surface: "#FFFDF8", border: "#E6DEC9", bgGlow: "rgba(245,196,105,.22)" },
+      amber: { primary: "#D97706", dark: "#B45309", soft: "#FEF3C7", bg: "#FAF4E8", surface: "#FFFDF7", border: "#E6D6B8", bgGlow: "rgba(245,185,80,.26)" },
+      slate: { primary: "#0284C7", dark: "#0369A1", soft: "#E4F0F7", bg: "#F6F5EE", surface: "#FDFCF8", border: "#D7DFD8", bgGlow: "rgba(245,205,130,.20)" },
+      mint: { primary: "#16A34A", dark: "#15803D", soft: "#E3F5E8", bg: "#F6F6ED", surface: "#FCFDF8", border: "#D2E0C8", bgGlow: "rgba(245,205,130,.20)" }
+    };
+    try {
+      const name = localStorage.getItem("ff_admin_accent") || "purple";
+      const isDark = (localStorage.getItem("ff_admin_theme") || "light") === "dark";
+      const p = accents[name] || accents.purple;
+      const root = document.documentElement;
+      document.body.classList.toggle("user-dark", isDark);
+      root.style.setProperty("--c-primary", p.primary);
+      root.style.setProperty("--c-primary-dark", p.dark);
+      root.style.setProperty("--c-primary-soft", isDark ? "rgba(108,99,255,.18)" : p.soft);
+      if (!isDark) {
+        root.style.setProperty("--c-bg", p.bg);
+        root.style.setProperty("--c-surface", p.surface);
+        root.style.setProperty("--c-border", p.border);
+        document.body.style.backgroundColor = p.bg;
+      } else {
+        document.body.style.backgroundColor = "";
+      }
+      document.body.style.backgroundImage = "radial-gradient(1000px 520px at 10% -8%, " + p.bgGlow + ", transparent 62%)";
+      document.body.style.backgroundRepeat = "no-repeat";
+    } catch {}
+  })();
+
+  if (!window.FocusFlowI18n) {
+    const s = document.createElement("script");
+    s.src = "/js/i18n.js";
+    s.defer = true;
+    document.head.appendChild(s);
+  }
   const cachedUser = Api.getUser();
   if (authMode === "guest") {
     Api.get("/auth/me", { allowUnauthorized: true }).then((user) => {
@@ -77,6 +113,25 @@
     });
 
     const right = UI.el("div", { class: "nav-right" });
+    const langBtn = UI.el("button", { class: "nav-icon-btn", type: "button", "data-ff-lang-toggle": "true", title: "Switch language", style: "width:auto;padding:0 8px;gap:4px;font-size:11px;font-weight:700" });
+    langBtn.appendChild(svg("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-9.5 10h19M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"));
+    langBtn.appendChild(UI.el("span", { "data-lang-label": "true", text: (localStorage.getItem("ff_lang") === "ar" ? "EN" : "AR") }));
+    langBtn.addEventListener("click", () => { if (window.FocusFlowI18n) window.FocusFlowI18n.toggleLang(); });
+
+    const themeBtn = UI.el("button", { class: "nav-icon-btn", type: "button", title: "Toggle Light / Dark mode", "aria-label": "Toggle theme" });
+    const renderThemeIcon = () => {
+      UI.clear(themeBtn);
+      const isDark = document.body.classList.contains("user-dark");
+      themeBtn.appendChild(svg(isDark ? "M12 3v2m0 14v2m9-9h-2M5 12H3m15.36-6.36-1.41 1.41M7.05 16.95l-1.41 1.41m12.72 0-1.41-1.41M7.05 7.05 5.64 5.64M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" : "M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"));
+    };
+    renderThemeIcon();
+    themeBtn.addEventListener("click", () => {
+      const nextDark = !document.body.classList.contains("user-dark");
+      document.body.classList.toggle("user-dark", nextDark);
+      try { localStorage.setItem("ff_admin_theme", nextDark ? "dark" : "light"); } catch {}
+      renderThemeIcon();
+    });
+
     const bell = UI.el("button", { class: "nav-icon-btn", type: "button", id: "notif-toggle", "aria-label": "Notifications", "aria-expanded": "false" });
     bell.appendChild(svg("M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"));
     const badge = UI.el("span", { class: "nav-badge", id: "notif-badge", hidden: true });
@@ -86,6 +141,8 @@
     avatarButton.addEventListener("click", () => { location.href = "profile.html"; });
     const menuButton = UI.el("button", { class: "nav-toggle", type: "button", id: "nav-toggle", "aria-label": "Open menu", "aria-expanded": "false" });
     menuButton.appendChild(svg("M4 6h16M4 12h16M4 18h16"));
+    right.appendChild(langBtn);
+    right.appendChild(themeBtn);
     right.appendChild(bell);
     right.appendChild(avatarButton);
     right.appendChild(menuButton);

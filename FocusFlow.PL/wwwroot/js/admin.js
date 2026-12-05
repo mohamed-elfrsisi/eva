@@ -188,8 +188,8 @@
 
   function chartDefaults() {
     if (!window.Chart) return false;
-    Chart.defaults.color = "#9292AC";
-    Chart.defaults.borderColor = "rgba(255,255,255,.06)";
+    Chart.defaults.color = isLightMode() ? "#4A4336" : "#9292AC";
+    Chart.defaults.borderColor = isLightMode() ? "rgba(74, 67, 54, 0.1)" : "rgba(255,255,255,.06)";
     Chart.defaults.font.family = 'Inter, "Segoe UI", system-ui, sans-serif';
     Chart.defaults.font.size = 10;
     return true;
@@ -268,6 +268,60 @@
     });
   }
 
+  function drawDonut(id, segments) {
+    if (!chartDefaults()) return;
+    const canvas = $(id);
+    if (!canvas) return;
+    if (state.charts[id]) {
+      state.charts[id].destroy();
+      delete state.charts[id];
+    }
+    const total = (segments || []).reduce((acc, s) => acc + (s.value || 0), 0);
+    const hasData = total > 0;
+    const labels = hasData ? segments.map((s) => s.label) : ["No data"];
+    const values = hasData ? segments.map((s) => s.value) : [1];
+    const colors = hasData ? segments.map((s) => s.color) : ["rgba(255,255,255,0.08)"];
+
+    state.charts[id] = new Chart(canvas.getContext("2d"), {
+      type: "doughnut",
+      data: {
+        labels: labels,
+        datasets: [{
+          data: values,
+          backgroundColor: colors,
+          borderColor: getComputedStyle(document.body).getPropertyValue("--a-surface").trim() || (isLightMode() ? "#FFFDF8" : "#12121F"),
+          borderWidth: hasData ? 3 : 0,
+          borderRadius: hasData ? 6 : 0,
+          hoverOffset: hasData ? 4 : 0
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: "72%",
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            enabled: hasData,
+            backgroundColor: "#1A1A2C",
+            borderColor: "#2B2B44",
+            borderWidth: 1,
+            titleColor: "#F3F3FA",
+            bodyColor: "#C9C9DC",
+            padding: 10,
+            callbacks: {
+              label: (ctx) => {
+                const val = ctx.parsed || 0;
+                const pct = total ? Math.round((val / total) * 1000) / 10 : 0;
+                return " " + fmtNum(val) + " (" + pct + "%)";
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+
   function setSection(name, updateHash) {
     if (!titles[name]) name = "overview";
     state.section = name;
@@ -302,7 +356,7 @@
       performance: loadPerformance,
       audit: loadAudit,
       health: loadHealth,
-      settings: () => Promise.all([checkHealth(), loadPerformance(true)])
+      settings: () => loadSettings()
     };
     const work = (loaders[name] || (() => Promise.resolve()))();
     if (work && typeof work.catch === "function") {
@@ -343,10 +397,13 @@
   // Overview
   // -------------------------------------------------------------------------
   async function loadOverview() {
-    const [overview, reports, audit] = await Promise.all([
+    const [overview, reports, audit, globalRes, audienceRes, perfRes] = await Promise.all([
       Api.get("/admin/overview"),
       Api.get("/admin/moderation/reports" + query({ status: "Pending", pageSize: 5 })),
-      Api.get("/admin/audit-logs" + query({ pageSize: 6 }))
+      Api.get("/admin/audit-logs" + query({ pageSize: 6 })),
+      Api.get("/admin/analytics/global").catch(() => null),
+      Api.get("/admin/analytics/audience").catch(() => null),
+      Api.get("/admin/performance").catch(() => null)
     ]);
 
     $$("#overview-stats [data-stat]").forEach((node) => {
@@ -360,7 +417,7 @@
     const sub = {
       users: fmtNum(overview.activeUsers) + " active · " + fmtNum(overview.suspendedUsers) + " suspended",
       reports: fmtNum(overview.escalatedReports) + " escalated · " + fmtNum(overview.pendingAppeals) + " appeals",
-      tasks: fmtNum(overview.totalTasksCompleted) + " tasks completed",
+      tasks: fmtNum(overview.totalTasks || 0) + " tasks (" + fmtNum(overview.pendingTasks || 0) + " open · " + fmtNum(overview.totalTasksCompleted || 0) + " done)",
       teams: fmtNum(overview.activeTeams) + " active · " + fmtNum(overview.lockedTeams) + " locked",
       appeals: fmtNum(overview.pendingAppeals) + " pending appeals"
     };
@@ -372,6 +429,9 @@
     updateNavCount("#nav-user-count", overview.totalUsers);
     updateNavCount("#nav-report-count", overview.pendingReports);
     updateNavCount("#nav-appeal-count", overview.pendingAppeals);
+
+    renderOverviewHealth(overview);
+    renderOverviewAnalytics(overview, globalRes, audienceRes, perfRes);
 
     const list = $("#overview-reports");
     UI.clear(list);
@@ -394,6 +454,325 @@
     }
 
     renderAuditRows($("#overview-audit"), audit.items, 5);
+  }
+
+  function renderBreakdown(container, segments, total) {
+    if (!container) return;
+    UI.clear(container);
+    segments.forEach((seg) => {
+      const pct = total > 0 ? Math.round((seg.value / total) * 1000) / 10 : 0;
+      const dot = UI.el("span", { class: "admin-breakdown-dot" });
+      dot.style.background = seg.color;
+      container.appendChild(UI.el("div", { class: "admin-breakdown-row" }, [
+        UI.el("div", { class: "admin-breakdown-label" }, [dot, UI.el("span", { text: seg.label })]),
+        UI.el("div", { class: "admin-breakdown-val" }, [
+          UI.el("strong", { text: fmtNum(seg.value) }),
+          UI.el("small", { text: pct + "%" })
+        ])
+      ]));
+    });
+  }
+
+  function renderKpiTiles(container, tiles) {
+    if (!container) return;
+    UI.clear(container);
+    tiles.forEach((t) => {
+      container.appendChild(UI.el("div", { class: "admin-kpi-tile " + (t.tone || "") }, [
+        UI.el("strong", { text: fmtNum(t.value) }),
+        UI.el("span", { text: t.label })
+      ]));
+    });
+  }
+
+  function renderOverviewHealth(ov) {
+    const regularActive = Math.max(0, (ov.activeUsers || 0) - (ov.adminUsers || 0));
+    const userSegments = [
+      { label: "Active members", value: regularActive, color: "#4ADE9A" },
+      { label: "Admins", value: ov.adminUsers || 0, color: "#8B7CFF" },
+      { label: "Suspended", value: ov.suspendedUsers || 0, color: "#F7B955" },
+      { label: "Banned", value: ov.bannedUsers || 0, color: "#FF6B6B" }
+    ];
+    drawDonut("#chart-overview-users", userSegments);
+    const totalUsers = Math.max(0, ov.totalUsers || 0);
+    const activePct = totalUsers > 0 ? Math.round(((ov.activeUsers || 0) / totalUsers) * 1000) / 10 : 0;
+    const usersCenter = $("#ov-users-center");
+    if (usersCenter) usersCenter.textContent = fmtNum(totalUsers);
+    const usersSub = $("#ov-users-center-sub");
+    if (usersSub) usersSub.textContent = activePct + "% active";
+    const usersBadge = $("#ov-users-badge");
+    if (usersBadge) {
+      usersBadge.textContent = "+" + fmtNum(ov.newUsersLast30Days || 0) + " new (30d)";
+      usersBadge.className = "admin-badge-pill " + (activePct >= 80 ? "ok" : "warn");
+    }
+    renderBreakdown($("#ov-users-breakdown"), userSegments, totalUsers);
+    renderKpiTiles($("#ov-users-tiles"), [
+      { label: "Active", value: ov.activeUsers || 0, tone: "ok" },
+      { label: "Suspended", value: ov.suspendedUsers || 0, tone: "warn" },
+      { label: "Banned", value: ov.bannedUsers || 0, tone: "danger" }
+    ]);
+    const usersBar = $("#ov-users-bar");
+    if (usersBar) usersBar.style.width = Math.min(100, activePct) + "%";
+    const usersBarLabel = $("#ov-users-bar-label");
+    if (usersBarLabel) usersBarLabel.textContent = fmtNum(ov.activeUsers || 0) + " of " + fmtNum(totalUsers) + " (" + activePct + "%)";
+
+    const safetySegments = [
+      { label: "Active teams", value: ov.activeTeams || 0, color: "#4ADE9A" },
+      { label: "Live sessions", value: ov.activeSessions || 0, color: "#5CC8FF" },
+      { label: "Pending reports", value: ov.pendingReports || 0, color: "#F7B955" },
+      { label: "Locked teams", value: ov.lockedTeams || 0, color: "#FF6B6B" }
+    ];
+    drawDonut("#chart-overview-safety", safetySegments);
+    const totalTeams = Math.max(0, ov.totalTeams || 0);
+    const healthyTeamsPct = totalTeams > 0 ? Math.round(((ov.activeTeams || 0) / totalTeams) * 1000) / 10 : 100;
+    const safetyCenter = $("#ov-safety-center");
+    if (safetyCenter) safetyCenter.textContent = fmtNum(totalTeams);
+    const safetySub = $("#ov-safety-center-sub");
+    if (safetySub) safetySub.textContent = fmtNum(ov.activeSessions || 0) + " live";
+    const safetyBadge = $("#ov-safety-badge");
+    if (safetyBadge) {
+      const queueLoad = (ov.pendingReports || 0) + (ov.pendingAppeals || 0);
+      safetyBadge.textContent = queueLoad === 0 ? "Queue clear" : fmtNum(queueLoad) + " in queue";
+      safetyBadge.className = "admin-badge-pill " + (queueLoad === 0 ? "ok" : "warn");
+    }
+    const safetyTotal = safetySegments.reduce((a, s) => a + s.value, 0);
+    renderBreakdown($("#ov-safety-breakdown"), safetySegments, safetyTotal);
+    renderKpiTiles($("#ov-safety-tiles"), [
+      { label: "Active teams", value: ov.activeTeams || 0, tone: "ok" },
+      { label: "Warnings", value: ov.activeWarnings || 0, tone: "warn" },
+      { label: "Locked", value: ov.lockedTeams || 0, tone: "danger" }
+    ]);
+    const safetyBar = $("#ov-safety-bar");
+    if (safetyBar) safetyBar.style.width = Math.min(100, healthyTeamsPct) + "%";
+    const safetyBarLabel = $("#ov-safety-bar-label");
+    if (safetyBarLabel) safetyBarLabel.textContent = totalTeams > 0 ? fmtNum(ov.activeTeams || 0) + " of " + fmtNum(totalTeams) + " (" + healthyTeamsPct + "%)" : "No teams created yet";
+
+    const insightsBox = $("#overview-insights");
+    if (insightsBox) {
+      UI.clear(insightsBox);
+      const tasksPerUser = totalUsers > 0 ? (Math.round(((ov.totalTasksCompleted || 0) / totalUsers) * 10) / 10) : 0;
+      const insights = [
+        {
+          color: "#4ADE9A",
+          title: "Community activation: " + activePct + "%",
+          body: fmtNum(ov.activeUsers || 0) + " active accounts with " + fmtNum(ov.newUsersLast30Days || 0) + " new signups in the last 30 days."
+        },
+        {
+          color: (ov.pendingReports || 0) > 0 ? "#F7B955" : "#5CC8FF",
+          title: (ov.pendingReports || 0) > 0 ? fmtNum(ov.pendingReports) + " reports awaiting review" : "Trust & safety queue is clear",
+          body: fmtNum(ov.activeWarnings || 0) + " active warnings, " + fmtNum(ov.escalatedReports || 0) + " escalated, and " + fmtNum(ov.pendingAppeals || 0) + " pending appeals."
+        },
+        {
+          color: "#8B7CFF",
+          title: fmtHours(ov.totalStudyHours || 0) + " logged across platform",
+          body: fmtNum(ov.totalTasks || 0) + " tasks (" + fmtNum(ov.pendingTasks || 0) + " open, " + fmtNum(ov.totalTasksCompleted || 0) + " done · " + tasksPerUser + " done/user) and " + fmtNum(ov.totalMessages || 0) + " team messages."
+        }
+      ];
+      insights.forEach((item) => {
+        const dot = UI.el("span", { class: "admin-insight-badge" });
+        dot.style.background = item.color;
+        insightsBox.appendChild(UI.el("div", { class: "admin-insight-item" }, [
+          dot,
+          UI.el("div", {}, [
+            UI.el("strong", { text: item.title }),
+            UI.el("p", { text: item.body })
+          ])
+        ]));
+      });
+    }
+  }
+
+  function isLightMode() {
+    return document.body.classList.contains("admin-light");
+  }
+
+  function renderApex(selector, options) {
+    const host = $(selector);
+    if (!host) return;
+    if (!state.apexCharts) state.apexCharts = {};
+    if (state.apexCharts[selector]) {
+      state.apexCharts[selector].destroy();
+      delete state.apexCharts[selector];
+    }
+    UI.clear(host);
+    if (typeof ApexCharts === "undefined") {
+      host.appendChild(UI.el("div", { class: "admin-empty", text: "Chart library loading or offline." }));
+      return;
+    }
+    const light = isLightMode();
+    if (window.FocusFlowI18n && Array.isArray(options.series)) {
+      options.series = options.series.map((s) =>
+        s && typeof s === "object" && s.name ? Object.assign({}, s, { name: window.FocusFlowI18n.t(s.name) }) : s
+      );
+    }
+    options.theme = { mode: light ? "light" : "dark" };
+    if (options.chart) options.chart.foreColor = light ? "#4E4538" : "#9292AC";
+    if (options.grid) options.grid.borderColor = light ? "rgba(66,52,24,0.10)" : "rgba(255,255,255,0.06)";
+    if (options.tooltip) options.tooltip.theme = light ? "light" : "dark";
+    const chart = new ApexCharts(host, options);
+    state.apexCharts[selector] = chart;
+    chart.render();
+  }
+
+  function renderOverviewAnalytics(ov, globalData, audienceData, perfData) {
+    const regSeries = (globalData && globalData.registrationsTrend) || [];
+    const actSeries = (globalData && globalData.activityTrend) || [];
+    const trendLabels = (actSeries.length ? actSeries : regSeries).map((p) => p.label);
+    const regMap = new Map(regSeries.map((p) => [p.label, p.value]));
+    const actMap = new Map(actSeries.map((p) => [p.label, p.value]));
+
+    if (trendLabels.length) {
+      renderApex("#apex-overview-trend", {
+        chart: { type: "area", height: 270, toolbar: { show: false }, background: "transparent", fontFamily: "inherit" },
+        theme: { mode: "dark" },
+        colors: ["#8B7CFF", "#4ADE9A"],
+        series: [
+          { name: "Registrations", data: trendLabels.map((l) => regMap.get(l) || 0) },
+          { name: "Platform activity", data: trendLabels.map((l) => actMap.get(l) || 0) }
+        ],
+        dataLabels: { enabled: false },
+        stroke: { curve: "smooth", width: 2.5 },
+        fill: { type: "gradient", gradient: { shadeIntensity: 1, opacityFrom: 0.36, opacityTo: 0.03, stops: [0, 95, 100] } },
+        grid: { borderColor: "rgba(255,255,255,0.06)", strokeDashArray: 4 },
+        xaxis: { categories: trendLabels, labels: { style: { colors: "#9292AC", fontSize: "11px" }, rotate: 0 }, axisBorder: { show: false }, axisTicks: { show: false } },
+        yaxis: { labels: { style: { colors: "#9292AC", fontSize: "11px" }, formatter: (v) => Math.round(v) } },
+        legend: { position: "top", horizontalAlign: "right", labels: { colors: "#C9C9DC" } },
+        tooltip: { theme: "dark" }
+      });
+    } else {
+      const host = $("#apex-overview-trend");
+      if (host) { UI.clear(host); host.appendChild(UI.el("div", { class: "admin-empty", text: "No trend samples yet." })); }
+    }
+
+    const countries = (audienceData && audienceData.countries ? audienceData.countries : []).slice(0, 10);
+    if (countries.length) {
+      renderApex("#apex-overview-countries", {
+        chart: { type: "bar", height: 270, toolbar: { show: false }, background: "transparent", fontFamily: "inherit" },
+        theme: { mode: "dark" },
+        plotOptions: { bar: { horizontal: true, borderRadius: 6, barHeight: "62%", distributed: true } },
+        colors: ["#4ADE9A", "#5CC8FF", "#8B7CFF", "#F7B955", "#6C63FF", "#34D399", "#38BDF8", "#A78BFA", "#FBBF24", "#FB7185"],
+        series: [{ name: "Visitors", data: countries.map((c) => c.visitors) }],
+        dataLabels: { enabled: true, style: { colors: ["#F3F3FA"], fontSize: "11px" }, formatter: (val) => fmtNum(val) },
+        grid: { borderColor: "rgba(255,255,255,0.06)", xaxis: { lines: { show: true } }, yaxis: { lines: { show: false } } },
+        xaxis: { categories: countries.map((c) => (c.countryCode && c.countryCode !== "??" ? c.countryCode + " · " : "") + c.country), labels: { style: { colors: "#9292AC", fontSize: "11px" } } },
+        yaxis: { labels: { style: { colors: "#E2E2F0", fontSize: "11.5px" } } },
+        legend: { show: false },
+        tooltip: { theme: "dark" }
+      });
+    } else {
+      const host = $("#apex-overview-countries");
+      if (host) { UI.clear(host); host.appendChild(UI.el("div", { class: "admin-empty", text: "No country visits recorded yet. Browse pages to populate GeoIP stats." })); }
+    }
+
+    const features = (globalData && globalData.featureUsage) || [];
+    if (features.length) {
+      renderApex("#apex-overview-features", {
+        chart: { type: "bar", height: 270, toolbar: { show: false }, background: "transparent", fontFamily: "inherit" },
+        theme: { mode: "dark" },
+        plotOptions: { bar: { borderRadius: 7, columnWidth: "48%", distributed: true } },
+        colors: ["#6C63FF", "#4ADE9A", "#5CC8FF", "#F7B955", "#8B7CFF", "#FB7185"],
+        series: [{ name: "Actions", data: features.map((f) => f.count) }],
+        dataLabels: { enabled: true, style: { colors: ["#F3F3FA"], fontSize: "11px" } },
+        grid: { borderColor: "rgba(255,255,255,0.06)", strokeDashArray: 4 },
+        xaxis: { categories: features.map((f) => f.feature), labels: { style: { colors: "#9292AC", fontSize: "11px" } }, axisBorder: { show: false } },
+        yaxis: { labels: { style: { colors: "#9292AC", fontSize: "11px" }, formatter: (v) => Math.round(v) } },
+        legend: { show: false },
+        tooltip: { theme: "dark" }
+      });
+    } else {
+      const host = $("#apex-overview-features");
+      if (host) { UI.clear(host); host.appendChild(UI.el("div", { class: "admin-empty", text: "No feature usage data yet." })); }
+    }
+
+    renderOverviewFlowchart(ov);
+    renderOverviewPeakHours(globalData);
+    renderOverviewRuntimeStrip(perfData);
+  }
+
+  function renderOverviewPeakHours(globalData) {
+    const peakHours = (globalData && globalData.peakHours) || [];
+    const peakBadge = $("#ov-peak-badge");
+    if (peakBadge) {
+      peakBadge.textContent = (globalData && globalData.peakHourSummary) || "No hourly traffic yet";
+    }
+    if (peakHours.length) {
+      const maxVal = Math.max(...peakHours.map((p) => p.value || 0));
+      renderApex("#apex-overview-peakhours", {
+        chart: { type: "bar", height: 240, toolbar: { show: false }, background: "transparent", fontFamily: "inherit" },
+        theme: { mode: "dark" },
+        plotOptions: { bar: { borderRadius: 4, columnWidth: "60%", distributed: true } },
+        colors: peakHours.map((p) => (p.value === maxVal && maxVal > 0 ? "#F7B955" : "#6C63FF")),
+        series: [{ name: "Events", data: peakHours.map((p) => p.value) }],
+        dataLabels: { enabled: false },
+        grid: { borderColor: "rgba(255,255,255,0.06)", strokeDashArray: 4 },
+        xaxis: { categories: peakHours.map((p) => p.label.slice(0, 2)), labels: { style: { colors: "#9292AC", fontSize: "10.5px" } }, axisBorder: { show: false } },
+        yaxis: { labels: { style: { colors: "#9292AC", fontSize: "11px" }, formatter: (v) => Math.round(v) } },
+        legend: { show: false },
+        tooltip: {
+          theme: "dark",
+          x: { formatter: (val) => val + ":00 UTC" },
+          y: { formatter: (val) => fmtNum(val) + " events" }
+        }
+      });
+    } else {
+      const host = $("#apex-overview-peakhours");
+      if (host) { UI.clear(host); host.appendChild(UI.el("div", { class: "admin-empty", text: "No hourly traffic recorded yet." })); }
+    }
+  }
+
+  function renderOverviewRuntimeStrip(perf) {
+    if (!perf) return;
+    const dbEl = $("#ov-db-latency");
+    if (dbEl) dbEl.textContent = perf.healthHealthy ? fmtMs(perf.dbLatencyMs || 0) : "Unreachable";
+    const rpmEl = $("#ov-rpm");
+    if (rpmEl) rpmEl.textContent = (perf.requestsPerMinute || 0).toFixed(2);
+    const p95Sub = $("#ov-p95-sub");
+    if (p95Sub) p95Sub.textContent = "P95 " + fmtMs(perf.p95Ms || 0) + " · " + fmtPct(perf.errorRate || 0) + " err";
+    const memEl = $("#ov-mem");
+    if (memEl) memEl.textContent = fmtBytes(perf.processMemoryBytes || 0);
+    const upSub = $("#ov-uptime-sub");
+    if (upSub) upSub.textContent = "Uptime " + (perf.uptimeHours || 0).toFixed(2) + "h · " + fmtNum(perf.threadCount || 0) + " threads";
+  }
+
+  async function renderOverviewFlowchart(ov) {
+    const host = $("#overview-flowchart");
+    if (!host) return;
+    if (typeof mermaid === "undefined") {
+      host.textContent = "Flowchart library offline.";
+      return;
+    }
+    try {
+      mermaid.initialize({
+        startOnLoad: false,
+        theme: isLightMode() ? "default" : "dark",
+        themeVariables: isLightMode()
+          ? { primaryColor: "#F3EDE0", primaryTextColor: "#1D1913", primaryBorderColor: "#5B5BD6", lineColor: "#5B5BD6", fontSize: "12px" }
+          : {
+              primaryColor: "#1E1E31",
+              primaryTextColor: "#F3F3FA",
+              primaryBorderColor: "#6C63FF",
+              lineColor: "#8B7CFF",
+              secondaryColor: "#171727",
+              tertiaryColor: "#12121F",
+              fontSize: "12px"
+            },
+        flowchart: { curve: "basis", htmlLabels: false }
+      });
+      const graph = [
+        "flowchart LR",
+        "  A[\"Users (" + fmtNum(ov.totalUsers || 0) + ")\"] --> B[\"Teams (" + fmtNum(ov.totalTeams || 0) + ")\"]",
+        "  A --> C[\"Focus Sessions (" + fmtNum(ov.activeSessions || 0) + " live)\"]",
+        "  B --> C",
+        "  C --> D[\"Tasks (" + fmtNum(ov.totalTasks || 0) + " total · " + fmtNum(ov.totalTasksCompleted || 0) + " done)\"]",
+        "  B --> E[\"Chat (" + fmtNum(ov.totalMessages || 0) + ")\"]",
+        "  E --> F[\"Reports (" + fmtNum(ov.pendingReports || 0) + ")\"]",
+        "  F --> G[\"Warnings (" + fmtNum(ov.activeWarnings || 0) + ")\"]"
+      ].join("\n");
+      const id = "ff-flow-" + Date.now();
+      const result = await mermaid.render(id, graph);
+      host.innerHTML = result.svg;
+    } catch {
+      host.textContent = "Could not render flowchart.";
+    }
   }
 
   function renderAuditRows(body, items, columns) {
@@ -819,9 +1198,14 @@
     }
 
     const actions = UI.el("div", { class: "admin-action-grid" });
+    actions.appendChild(teamAction("Edit team", () => openEditTeam(team)));
+    actions.appendChild(teamAction("Add member", () => openAddTeamMember(team)));
     if (team.isLocked) actions.appendChild(teamAction("Unlock team", () => lockTeam(team, false)));
     else actions.appendChild(teamAction("Lock team", () => lockTeam(team, true)));
     actions.appendChild(teamAction("Transfer ownership", () => transferTeam(team)));
+    if ((team.members || []).some((m) => m.role !== "Owner")) {
+      actions.appendChild(teamAction("Remove member", () => openRemoveTeamMember(team)));
+    }
     actions.appendChild(teamAction("Delete team", () => deleteTeam(team), "danger"));
     body.appendChild(UI.el("div", { class: "admin-detail-section" }, [UI.el("h3", { text: "Actions" }), actions]));
 
@@ -832,6 +1216,168 @@
       button.addEventListener("click", handler);
       return button;
     }
+  }
+
+  function openCreateTeam() {
+    const form = formNode([
+      field("Team name", UI.el("input", { type: "text", name: "teamName", placeholder: "Study squad", required: "required" })),
+      field("Owner user ID", UI.el("input", { type: "text", name: "ownerUserId", placeholder: "Paste active user ID", required: "required" })),
+      field("Study mode", UI.el("select", { name: "studyMode" }, [
+        UI.el("option", { value: "Pomodoro", text: "Pomodoro" }),
+        UI.el("option", { value: "Normal", text: "Normal" })
+      ])),
+      field("Access mode", UI.el("select", { name: "accessMode" }, [
+        UI.el("option", { value: "Closed", text: "Closed" }),
+        UI.el("option", { value: "Open", text: "Open" })
+      ]))
+    ]);
+    UI.modal({
+      title: "Create team",
+      body: form,
+      actions: [
+        { label: "Cancel", className: "btn-ghost" },
+        {
+          label: "Create team",
+          className: "btn-primary",
+          onClick: async ({ close, button }) => {
+            const teamName = form.querySelector('[name="teamName"]').value.trim();
+            const ownerUserId = form.querySelector('[name="ownerUserId"]').value.trim();
+            const studyMode = form.querySelector('[name="studyMode"]').value;
+            const accessMode = form.querySelector('[name="accessMode"]').value;
+            if (teamName.length < 3 || !ownerUserId) { UI.toast("Enter team name (3+ chars) and owner user ID.", "error"); return false; }
+            button.disabled = true;
+            try {
+              await Api.post("/admin/teams", { teamName, ownerUserId, studyMode, accessMode });
+              UI.toast("Team created.", "success");
+              close();
+              loadTeams();
+              loadOverview().catch(() => {});
+            } catch (error) {
+              UI.toast(error.message, "error");
+              button.disabled = false;
+            }
+            return false;
+          }
+        }
+      ]
+    });
+  }
+
+  function openEditTeam(team) {
+    const form = formNode([
+      field("Team name", UI.el("input", { type: "text", name: "teamName", value: team.teamName || "" })),
+      field("Study mode", UI.el("select", { name: "studyMode" }, [
+        UI.el("option", { value: "Pomodoro", text: "Pomodoro", selected: team.studyMode === "Pomodoro" ? "selected" : null }),
+        UI.el("option", { value: "Normal", text: "Normal", selected: team.studyMode === "Normal" ? "selected" : null })
+      ])),
+      field("Access mode", UI.el("select", { name: "accessMode" }, [
+        UI.el("option", { value: "Closed", text: "Closed", selected: team.accessMode === "Closed" ? "selected" : null }),
+        UI.el("option", { value: "Open", text: "Open", selected: team.accessMode === "Open" ? "selected" : null })
+      ])),
+      field("Reason", UI.el("textarea", { name: "reason", placeholder: "Reason for updating team settings" }))
+    ]);
+    UI.modal({
+      title: "Edit " + team.teamName,
+      body: form,
+      actions: [
+        { label: "Cancel", className: "btn-ghost" },
+        {
+          label: "Save changes",
+          className: "btn-primary",
+          onClick: async ({ close, button }) => {
+            const teamName = form.querySelector('[name="teamName"]').value.trim();
+            const studyMode = form.querySelector('[name="studyMode"]').value;
+            const accessMode = form.querySelector('[name="accessMode"]').value;
+            const reason = form.querySelector('[name="reason"]').value.trim();
+            if (teamName.length < 3 || reason.length < 3) { UI.toast("Team name and reason are required.", "error"); return false; }
+            button.disabled = true;
+            try {
+              await Api.put("/admin/teams/" + team.teamId, { teamName, studyMode, accessMode, reason });
+              UI.toast("Team updated.", "success");
+              close();
+              loadTeams();
+              openTeam(team.teamId).catch(() => {});
+            } catch (error) {
+              UI.toast(error.message, "error");
+              button.disabled = false;
+            }
+            return false;
+          }
+        }
+      ]
+    });
+  }
+
+  function openAddTeamMember(team) {
+    const form = formNode([
+      field("User ID", UI.el("input", { type: "text", name: "userId", placeholder: "Paste active user ID" })),
+      field("Reason", UI.el("textarea", { name: "reason", placeholder: "Why is this user being added?" }))
+    ]);
+    UI.modal({
+      title: "Add member to " + team.teamName,
+      body: form,
+      actions: [
+        { label: "Cancel", className: "btn-ghost" },
+        {
+          label: "Add member",
+          className: "btn-primary",
+          onClick: async ({ close, button }) => {
+            const userId = form.querySelector('[name="userId"]').value.trim();
+            const reason = form.querySelector('[name="reason"]').value.trim();
+            if (!userId || reason.length < 3) { UI.toast("User ID and reason are required.", "error"); return false; }
+            button.disabled = true;
+            try {
+              await Api.post("/admin/teams/" + team.teamId + "/members", { userId, reason });
+              UI.toast("Member added.", "success");
+              close();
+              loadTeams();
+              openTeam(team.teamId).catch(() => {});
+            } catch (error) {
+              UI.toast(error.message, "error");
+              button.disabled = false;
+            }
+            return false;
+          }
+        }
+      ]
+    });
+  }
+
+  function openRemoveTeamMember(team) {
+    const nonOwners = (team.members || []).filter((m) => m.role !== "Owner");
+    const options = nonOwners.map((m) => UI.el("option", { value: m.userId, text: m.fullName + " · " + m.email }));
+    const form = formNode([
+      field("Member", UI.el("select", { name: "userId" }, options)),
+      field("Reason", UI.el("textarea", { name: "reason", placeholder: "Reason for removing this member" }))
+    ]);
+    UI.modal({
+      title: "Remove member from " + team.teamName,
+      body: form,
+      actions: [
+        { label: "Cancel", className: "btn-ghost" },
+        {
+          label: "Remove member",
+          className: "btn-danger",
+          onClick: async ({ close, button }) => {
+            const userId = form.querySelector('[name="userId"]').value;
+            const reason = form.querySelector('[name="reason"]').value.trim();
+            if (reason.length < 3) { UI.toast("Please provide a reason.", "error"); return false; }
+            button.disabled = true;
+            try {
+              await Api.del("/admin/teams/" + team.teamId + "/members/" + encodeURIComponent(userId) + "?reason=" + encodeURIComponent(reason));
+              UI.toast("Member removed.", "success");
+              close();
+              loadTeams();
+              openTeam(team.teamId).catch(() => {});
+            } catch (error) {
+              UI.toast(error.message, "error");
+              button.disabled = false;
+            }
+            return false;
+          }
+        }
+      ]
+    });
   }
 
   function lockTeam(team, lock) {
@@ -1332,6 +1878,13 @@
     const box = UI.el("div", { class: "admin-chart" }, canvas);
     panel.appendChild(box);
     drawChart("#chart-user-study", "line", data.studyTrend, { color: "#4ADE9A", fill: "rgba(74,222,154,.13)", label: "Study minutes" });
+    const taskCanvas = UI.el("canvas", { id: "chart-user-tasks" });
+    const taskBox = UI.el("div", { class: "admin-donut-wrap", style: "margin:12px auto 0;width:150px;height:150px" }, taskCanvas);
+    panel.appendChild(taskBox);
+    drawDonut("#chart-user-tasks", [
+      { label: "Completed", value: data.completedTasks || 0, color: "#4ADE9A" },
+      { label: "Pending", value: data.pendingTasks || 0, color: "#F7B955" }
+    ]);
   }
 
   async function loadTeamAnalytics() {
@@ -1391,8 +1944,62 @@
       renderEndpointRows($("#perf-hot"), data.mostCalledEndpoints);
       renderMetrics($("#perf-db"), data.databaseMetrics);
       renderMetrics($("#perf-infra"), data.infrastructureMetrics);
+      renderPerformanceGauges(data);
+      renderPerformanceChecks(data.recentChecks || []);
     }
     return data;
+  }
+
+  function renderPerformanceGauges(data) {
+    const successRate = Math.max(0, Math.min(100, Math.round((100 - (data.errorRate || 0)) * 10) / 10));
+    const dbScore = data.healthHealthy ? Math.max(10, Math.min(100, Math.round(100 - (data.dbLatencyMs || 0) / 5))) : 0;
+    const apiScore = Math.max(0, Math.min(100, Math.round(100 - (data.p50Ms || 0) / 20 - (data.errorRate || 0) * 3)));
+    const overall = Math.round((successRate + dbScore + apiScore) / 3);
+    const badge = $("#perf-score-badge");
+    if (badge) {
+      badge.textContent = "Score " + overall + "/100";
+      badge.className = "admin-badge-pill " + (overall >= 85 ? "ok" : overall >= 60 ? "warn" : "danger");
+    }
+    renderApex("#apex-perf-gauges", {
+      chart: { type: "radialBar", height: 215, background: "transparent", fontFamily: "inherit" },
+      theme: { mode: "dark" },
+      series: [overall, successRate, dbScore],
+      labels: ["Overall", "Success %", "DB Speed"],
+      colors: ["#4ADE9A", "#8B7CFF", "#5CC8FF"],
+      plotOptions: {
+        radialBar: {
+          track: { background: "rgba(255,255,255,0.06)" },
+          dataLabels: {
+            name: { fontSize: "11px", color: isLightMode() ? "#4E4538" : "#9292AC" },
+            value: { fontSize: "15px", color: isLightMode() ? "#1D1913" : "#F3F3FA", fontWeight: 700, formatter: (v) => Math.round(v) + "%" },
+            total: { show: true, label: "Health", color: isLightMode() ? "#4E4538" : "#9292AC", formatter: () => overall + "/100" }
+          }
+        }
+      },
+      legend: { show: true, position: "bottom", labels: { colors: "#C9C9DC" } }
+    });
+  }
+
+  function renderPerformanceChecks(checks) {
+    const body = $("#perf-checks-body");
+    if (!body) return;
+    body.replaceChildren();
+    if (!checks.length) {
+      emptyRow(body, 6, "Click “Analyze now” to run your first probe.");
+      return;
+    }
+    checks.forEach((c) => {
+      const tone = c.score >= 85 ? "ok" : c.score >= 60 ? "warn" : "bad";
+      const pill = UI.el("span", { class: "admin-score-pill " + tone }, [UI.el("i"), UI.el("span", { text: String(c.score) })]);
+      const row = UI.el("tr");
+      row.appendChild(UI.el("td", {}, pill));
+      row.appendChild(textCell(c.mode));
+      row.appendChild(textCell(fmtMs(c.dbLatencyMs)));
+      row.appendChild(textCell(fmtMs(c.apiP95Ms)));
+      row.appendChild(textCell(fmtPct(c.errorRate)));
+      row.appendChild(textCell(fmtDateTime(c.checkedAtUtc)));
+      body.appendChild(row);
+    });
   }
 
   function renderEndpointRows(body, items) {
@@ -1526,6 +2133,25 @@
       $(selector).addEventListener("change", () => loadUsers(1).catch((error) => showError(error.message)));
     });
     $("#user-create").addEventListener("click", openCreateUser);
+    const teamCreateBtn = $("#team-create");
+    if (teamCreateBtn) teamCreateBtn.addEventListener("click", openCreateTeam);
+    const perfRunBtn = $("#perf-run-check");
+    if (perfRunBtn) {
+      perfRunBtn.addEventListener("click", async () => {
+        const selected = document.querySelector('input[name="perf-mode"]:checked');
+        const mode = selected ? selected.value : "desktop";
+        perfRunBtn.disabled = true;
+        try {
+          const check = await Api.post("/admin/performance/check?mode=" + encodeURIComponent(mode), {});
+          UI.toast("Probe completed: score " + check.score + "/100 (" + check.dbLatencyMs + " ms DB)", "success");
+          await loadPerformance();
+        } catch (error) {
+          UI.toast(error.message, "error");
+        } finally {
+          perfRunBtn.disabled = false;
+        }
+      });
+    }
 
     $("#team-search").addEventListener("input", () => {
       window.clearTimeout(timer);
@@ -1564,13 +2190,172 @@
       if (event.key === "Enter") loadAudit(1).catch((error) => showError(error.message));
     });
 
+    const settingsForm = $("#settings-form");
+    if (settingsForm) settingsForm.addEventListener("submit", saveSettingsForm);
+    const themeToggle = $("#admin-theme-toggle");
+    if (themeToggle) {
+      themeToggle.addEventListener("click", async () => {
+        const nextTheme = document.body.classList.contains("admin-light") ? "dark" : "light";
+        applyAdminTheme(nextTheme);
+        if ($("#set-admin-theme")) $("#set-admin-theme").value = nextTheme;
+        try {
+          const current = await Api.get("/admin/settings");
+          await Api.put("/admin/settings", {
+            adminTheme: nextTheme,
+            weekStartsOn: current.weekStartsOn,
+            maxUploadMb: current.maxUploadMb,
+            defaultFocusMinutes: current.defaultFocusMinutes,
+            defaultBreakMinutes: current.defaultBreakMinutes,
+            defaultLongBreakMinutes: current.defaultLongBreakMinutes,
+            warningBanThreshold: current.warningBanThreshold,
+            allowPublicRegistration: current.allowPublicRegistration,
+            maintenanceMode: current.maintenanceMode,
+            reason: "Toggled admin console theme"
+          });
+          UI.toast("Theme switched to " + nextTheme + " mode.", "success");
+          if (state.section === "performance") loadPerformance().catch(() => {});
+          else if (state.section === "overview") loadOverview().catch(() => {});
+          else if (state.section === "analytics") loadAnalytics().catch(() => {});
+        } catch (error) {
+          UI.toast(error.message, "error");
+        }
+      });
+    }
+    $$("#admin-swatch-row .admin-swatch").forEach((btn) => {
+      btn.addEventListener("click", () => applyAdminAccent(btn.dataset.accent || "purple"));
+    });
+    const langToggle = $("#admin-lang-toggle");
+    if (langToggle && window.FocusFlowI18n) {
+      langToggle.addEventListener("click", () => {
+        window.FocusFlowI18n.toggleLang();
+        if (state.section === "overview") loadOverview().catch(() => {});
+        else if (state.section === "analytics") loadAnalytics().catch(() => {});
+        else if (state.section === "performance") loadPerformance().catch(() => {});
+      });
+    }
+
     window.addEventListener("hashchange", () => {
       const section = location.hash.replace("#", "");
       if (titles[section] && section !== state.section) setSection(section, false);
     });
   }
 
+  const ACCENTS = {
+    purple: {
+      dark:  { bg: "#08080F", bg2: "#0D0D18", s1: "#12121F", s2: "#171727", s3: "#1E1E31", br: "#272740", bs: "#202033", p: "#6C63FF", p2: "#8B7CFF", ps: "rgba(108,99,255,.18)", ac: "#F7B955", g1: "rgba(108,99,255,.32)", g2: "rgba(247,185,85,.10)" },
+      light: { bg: "#F8F4EC", bg2: "#FFFDF8", s1: "#FFFDF8", s2: "#F3EDE0", s3: "#EBE2D0", br: "#E6DEC9", bs: "#EFE8D8", p: "#5B5BD6", p2: "#6C63FF", ps: "rgba(91,91,214,.12)", ac: "#D97706", g1: "rgba(245,196,105,.22)", g2: "rgba(108,99,255,.10)" }
+    },
+    amber: {
+      dark:  { bg: "#0F0B07", bg2: "#140F0A", s1: "#1B140E", s2: "#221911", s3: "#2B2016", br: "#3B2C1D", bs: "#2F2317", p: "#E59F28", p2: "#F7B955", ps: "rgba(247,185,85,.20)", ac: "#FCD98A", g1: "rgba(247,185,85,.32)", g2: "rgba(245,158,11,.12)" },
+      light: { bg: "#FAF4E8", bg2: "#FFFDF7", s1: "#FFFDF7", s2: "#F5EBDA", s3: "#ECE0C8", br: "#E6D6B8", bs: "#EFE3CC", p: "#D97706", p2: "#F59E0B", ps: "rgba(217,119,6,.13)", ac: "#B45309", g1: "rgba(245,185,80,.26)", g2: "rgba(217,119,6,.12)" }
+    },
+    slate: {
+      dark:  { bg: "#060B14", bg2: "#0A111E", s1: "#0E1726", s2: "#131F33", s3: "#192840", br: "#223654", bs: "#1B2B44", p: "#0EA5E9", p2: "#5CC8FF", ps: "rgba(56,189,248,.18)", ac: "#7DD3FC", g1: "rgba(56,189,248,.30)", g2: "rgba(14,165,233,.12)" },
+      light: { bg: "#F6F5EE", bg2: "#FDFCF8", s1: "#FDFCF8", s2: "#ECEFE9", s3: "#E1E7E0", br: "#D7DFD8", bs: "#E5EAE5", p: "#0284C7", p2: "#0EA5E9", ps: "rgba(2,132,199,.12)", ac: "#0369A1", g1: "rgba(245,205,130,.20)", g2: "rgba(14,165,233,.14)" }
+    },
+    mint: {
+      dark:  { bg: "#06100C", bg2: "#091611", s1: "#0D1D16", s2: "#12261D", s3: "#183126", br: "#204233", bs: "#1A3529", p: "#16A34A", p2: "#4ADE9A", ps: "rgba(74,222,154,.18)", ac: "#86EFAC", g1: "rgba(74,222,154,.30)", g2: "rgba(34,197,94,.12)" },
+      light: { bg: "#F6F6ED", bg2: "#FCFDF8", s1: "#FCFDF8", s2: "#EBF1E5", s3: "#DFEAD6", br: "#D2E0C8", bs: "#E3ECE0", p: "#15803D", p2: "#22C55E", ps: "rgba(21,128,61,.12)", ac: "#166534", g1: "rgba(245,205,130,.20)", g2: "rgba(34,197,94,.14)" }
+    }
+  };
+
+  function applyPalette(name, mode) {
+    const t = (ACCENTS[name] || ACCENTS.purple)[mode === "light" ? "light" : "dark"];
+    const s = document.body.style;
+    s.setProperty("--a-bg", t.bg);
+    s.setProperty("--a-bg-2", t.bg2);
+    s.setProperty("--a-surface", t.s1);
+    s.setProperty("--a-surface-2", t.s2);
+    s.setProperty("--a-surface-3", t.s3);
+    s.setProperty("--a-border", t.br);
+    s.setProperty("--a-border-soft", t.bs);
+    s.setProperty("--a-primary", t.p);
+    s.setProperty("--a-primary-2", t.p2);
+    s.setProperty("--a-primary-soft", t.ps);
+    s.setProperty("--a-accent", t.ac);
+    s.setProperty("--a-bg-glow", t.g1);
+    s.setProperty("--a-bg-glow-2", t.g2);
+  }
+
+  function applyAdminAccent(name) {
+    const mode = document.body.classList.contains("admin-light") ? "light" : "dark";
+    applyPalette(name, mode);
+    $$("#admin-swatch-row .admin-swatch").forEach((s) => s.classList.toggle("active", s.dataset.accent === name));
+    try { localStorage.setItem("ff_admin_accent", name); } catch {}
+  }
+
+  function applyAdminTheme(theme) {
+    const isLight = String(theme || "").toLowerCase() === "light";
+    document.body.classList.toggle("admin-light", isLight);
+    try { localStorage.setItem("ff_admin_theme", isLight ? "light" : "dark"); } catch {}
+    let accent = "purple";
+    try { accent = localStorage.getItem("ff_admin_accent") || "purple"; } catch {}
+    applyPalette(accent, isLight ? "light" : "dark");
+    const btn = $("#admin-theme-label");
+    if (btn) btn.textContent = isLight ? "Dark" : "Light";
+    const icon = $("#admin-theme-icon");
+    if (icon) {
+      icon.innerHTML = isLight
+        ? '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'
+        : '<circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>';
+    }
+    const badge = $("#set-theme-badge");
+    if (badge) badge.textContent = isLight ? "Light" : "Dark";
+    const label = $("#set-theme-label");
+    if (label) label.textContent = isLight ? "FocusFlow (light)" : "Obsidian (dark)";
+  }
+
+  async function loadSettings() {
+    const data = await Api.get("/admin/settings");
+    applyAdminTheme(data.adminTheme);
+    if ($("#set-admin-theme")) $("#set-admin-theme").value = data.adminTheme || "dark";
+    if ($("#set-week-starts")) $("#set-week-starts").value = data.weekStartsOn || "Saturday";
+    if ($("#set-max-upload")) $("#set-max-upload").value = data.maxUploadMb ?? 20;
+    if ($("#set-focus-min")) $("#set-focus-min").value = data.defaultFocusMinutes ?? 25;
+    if ($("#set-break-min")) $("#set-break-min").value = data.defaultBreakMinutes ?? 5;
+    if ($("#set-long-min")) $("#set-long-min").value = data.defaultLongBreakMinutes ?? 15;
+    if ($("#set-ban-threshold")) $("#set-ban-threshold").value = data.warningBanThreshold ?? 3;
+    if ($("#set-allow-reg")) $("#set-allow-reg").checked = Boolean(data.allowPublicRegistration);
+    if ($("#set-maint-mode")) $("#set-maint-mode").checked = Boolean(data.maintenanceMode);
+    if ($("#set-updated-at")) $("#set-updated-at").textContent = fmtDateTime(data.updatedAt);
+    return data;
+  }
+
+  async function saveSettingsForm(event) {
+    event.preventDefault();
+    const btn = $("#settings-save");
+    if (btn) btn.disabled = true;
+    try {
+      const payload = {
+        adminTheme: $("#set-admin-theme").value,
+        weekStartsOn: $("#set-week-starts").value,
+        maxUploadMb: Number($("#set-max-upload").value),
+        defaultFocusMinutes: Number($("#set-focus-min").value),
+        defaultBreakMinutes: Number($("#set-break-min").value),
+        defaultLongBreakMinutes: Number($("#set-long-min").value),
+        warningBanThreshold: Number($("#set-ban-threshold").value),
+        allowPublicRegistration: $("#set-allow-reg").checked,
+        maintenanceMode: $("#set-maint-mode").checked,
+        reason: ($("#set-reason").value || "").trim() || null
+      };
+      const updated = await Api.put("/admin/settings", payload);
+      applyAdminTheme(updated.adminTheme);
+      if ($("#set-reason")) $("#set-reason").value = "";
+      if ($("#set-updated-at")) $("#set-updated-at").textContent = fmtDateTime(updated.updatedAt);
+      UI.toast("Platform settings saved & applied.", "success");
+      loadAudit().catch(() => {});
+    } catch (error) {
+      UI.toast(error.message, "error");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
   async function init() {
+    try {
+      applyAdminTheme(localStorage.getItem("ff_admin_theme") || "dark");
+      applyAdminAccent(localStorage.getItem("ff_admin_accent") || "purple");
+    } catch {}
     wire();
     try {
       const user = await Api.get("/auth/me", { allowUnauthorized: true });
@@ -1588,6 +2373,7 @@
 
     const requested = location.hash.replace("#", "");
     checkHealth();
+    loadSettings().catch(() => {});
     setSection(titles[requested] ? requested : "overview", false);
   }
 

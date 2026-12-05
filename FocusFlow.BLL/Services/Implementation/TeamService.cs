@@ -93,20 +93,21 @@ public class TeamService : ITeamService
                 CreatedAt = _clock.UtcNow
             };
 
-            await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
-            await _uow.Teams.AddAsync(team, cancellationToken);
-            await _uow.SaveChangesAsync(cancellationToken);
-
-            await _uow.TeamMembers.AddAsync(new TeamMember
+            await _uow.ExecuteInTransactionAsync(async ct =>
             {
-                TeamId = team.TeamId,
-                UserId = userId,
-                Role = TeamRole.Owner,
-                JoinedAt = _clock.UtcNow,
-                TotalCompleted = 0
+                await _uow.Teams.AddAsync(team, ct);
+                await _uow.SaveChangesAsync(ct);
+
+                await _uow.TeamMembers.AddAsync(new TeamMember
+                {
+                    TeamId = team.TeamId,
+                    UserId = userId,
+                    Role = TeamRole.Owner,
+                    JoinedAt = _clock.UtcNow,
+                    TotalCompleted = 0
+                }, ct);
+                await _uow.SaveChangesAsync(ct);
             }, cancellationToken);
-            await _uow.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
 
             return await GetTeamRoomAsync(userId, team.TeamId, cancellationToken);
         }
@@ -130,17 +131,12 @@ public class TeamService : ITeamService
         try
         {
             var term = InputValidator.RequiredText(name, "Team name", 1, 80);
-            var teams = await _uow.Teams.SearchAsync(term, cancellationToken);
-            var results = new List<TeamSearchResultDto>();
-            foreach (var team in teams)
-            {
-                results.Add(new TeamSearchResultDto(
-                    team.TeamId,
-                    team.TeamName,
-                    await _uow.Teams.CountMembersAsync(team.TeamId, cancellationToken)));
-            }
-
-            return results;
+            return await _uow.Teams.Query().AsNoTracking()
+                .Where(t => t.TeamName.Contains(term))
+                .OrderBy(t => t.TeamName)
+                .Take(20)
+                .Select(t => new TeamSearchResultDto(t.TeamId, t.TeamName, t.Members.Count))
+                .ToListAsync(cancellationToken);
         }
         catch (FocusFlow.BLL.Exception.AppException)
         {
@@ -277,26 +273,28 @@ public class TeamService : ITeamService
                 return new JoinResultDto("pending", team.TeamId);
             }
 
-            await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
-            var member = new TeamMember
+            var member = await _uow.ExecuteInTransactionAsync(async ct =>
             {
-                TeamId = team.TeamId,
-                UserId = userId,
-                Role = TeamRole.Member,
-                JoinedAt = _clock.UtcNow,
-                TotalCompleted = 0
-            };
-            await _uow.TeamMembers.AddAsync(member, cancellationToken);
+                var created = new TeamMember
+                {
+                    TeamId = team.TeamId,
+                    UserId = userId,
+                    Role = TeamRole.Member,
+                    JoinedAt = _clock.UtcNow,
+                    TotalCompleted = 0
+                };
+                await _uow.TeamMembers.AddAsync(created, ct);
 
-            var pendingInvitation = await _uow.Teams.GetPendingInvitationAsync(team.TeamId, userId, cancellationToken);
-            if (pendingInvitation is not null)
-            {
-                pendingInvitation.Status = InvitationStatus.Accepted;
-                pendingInvitation.RespondedAt = _clock.UtcNow;
-            }
+                var pendingInvitation = await _uow.Teams.GetPendingInvitationAsync(team.TeamId, userId, ct);
+                if (pendingInvitation is not null)
+                {
+                    pendingInvitation.Status = InvitationStatus.Accepted;
+                    pendingInvitation.RespondedAt = _clock.UtcNow;
+                }
 
-            await _uow.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+                await _uow.SaveChangesAsync(ct);
+                return created;
+            }, cancellationToken);
 
             var rank = await GetMemberRankAsync(team.TeamId, userId, cancellationToken);
             var joinedUser = await _uow.Users.GetByIdAsync(userId, cancellationToken) ?? throw new NotFoundException("User not found.");
@@ -461,29 +459,31 @@ public class TeamService : ITeamService
             }
 
             var existing = await _uow.Teams.GetMembershipAsync(teamId, invitation.UserId, cancellationToken);
-            TeamMember member;
-            await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
-            if (existing is null)
+            var member = await _uow.ExecuteInTransactionAsync(async ct =>
             {
-                member = new TeamMember
+                TeamMember resolved;
+                if (existing is null)
                 {
-                    TeamId = teamId,
-                    UserId = invitation.UserId,
-                    Role = TeamRole.Member,
-                    JoinedAt = _clock.UtcNow,
-                    TotalCompleted = 0
-                };
-                await _uow.TeamMembers.AddAsync(member, cancellationToken);
-            }
-            else
-            {
-                member = existing;
-            }
+                    resolved = new TeamMember
+                    {
+                        TeamId = teamId,
+                        UserId = invitation.UserId,
+                        Role = TeamRole.Member,
+                        JoinedAt = _clock.UtcNow,
+                        TotalCompleted = 0
+                    };
+                    await _uow.TeamMembers.AddAsync(resolved, ct);
+                }
+                else
+                {
+                    resolved = existing;
+                }
 
-            invitation.Status = InvitationStatus.Accepted;
-            invitation.RespondedAt = _clock.UtcNow;
-            await _uow.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+                invitation.Status = InvitationStatus.Accepted;
+                invitation.RespondedAt = _clock.UtcNow;
+                await _uow.SaveChangesAsync(ct);
+                return resolved;
+            }, cancellationToken);
 
             await _notifications.NotifyRequestDecisionAsync(invitation.UserId, teamId, team.TeamName, true, cancellationToken);
             var rank = await GetMemberRankAsync(teamId, invitation.UserId, cancellationToken);
@@ -561,64 +561,69 @@ public class TeamService : ITeamService
             var hostChanged = false;
             var hostNeedsTransfer = active is not null && active.HostUserId == userId;
 
-            await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
-
-            if (active is not null)
+            var teamDeleted = await _uow.ExecuteInTransactionAsync(async ct =>
             {
-                var participant = await _uow.Sessions.GetParticipantAsync(active.SessionId, userId, cancellationToken);
-                if (participant is not null)
+                if (active is not null)
                 {
-                    participant.LeftAt = _clock.UtcNow;
-                }
-
-                if (hostNeedsTransfer)
-                {
-                    var participants = await _uow.Sessions.GetParticipantsAsync(active.SessionId, cancellationToken);
-                    var nextHost = participants
-                        .Where(p => p.UserId != userId && p.LeftAt is null)
-                        .OrderBy(p => p.JoinedAt)
-                        .ThenBy(p => p.ParticipantId)
-                        .FirstOrDefault();
-                    active.HostUserId = nextHost?.UserId;
-                    newHostId = active.HostUserId;
-                    hostChanged = true;
-                }
-            }
-
-            if (team.OwnerId == userId)
-            {
-                var remaining = team.Members
-                    .Where(m => m.UserId != userId)
-                    .OrderBy(m => m.JoinedAt)
-                    .ThenBy(m => m.TeamMemberId)
-                    .ToList();
-
-                if (remaining.Count == 0)
-                {
-                    _uow.Teams.Remove(team);
-                    await _uow.SaveChangesAsync(cancellationToken);
-                    await transaction.CommitAsync(cancellationToken);
-                    return new MessageResponse("You left and the team was deleted because it had no other members.");
-                }
-
-                var newOwner = remaining[0];
-                team.OwnerId = newOwner.UserId;
-                newOwner.Role = TeamRole.Owner;
-                if (active is not null && hostNeedsTransfer && newHostId is null)
-                {
-                    var newOwnerParticipant = await _uow.Sessions.GetParticipantAsync(active.SessionId, newOwner.UserId, cancellationToken);
-                    if (newOwnerParticipant is not null && newOwnerParticipant.LeftAt is null)
+                    var participant = await _uow.Sessions.GetParticipantAsync(active.SessionId, userId, ct);
+                    if (participant is not null)
                     {
-                        active.HostUserId = newOwner.UserId;
-                        newHostId = newOwner.UserId;
+                        participant.LeftAt = _clock.UtcNow;
+                    }
+
+                    if (hostNeedsTransfer)
+                    {
+                        var participants = await _uow.Sessions.GetParticipantsAsync(active.SessionId, ct);
+                        var nextHost = participants
+                            .Where(p => p.UserId != userId && p.LeftAt is null)
+                            .OrderBy(p => p.JoinedAt)
+                            .ThenBy(p => p.ParticipantId)
+                            .FirstOrDefault();
+                        active.HostUserId = nextHost?.UserId;
+                        newHostId = active.HostUserId;
                         hostChanged = true;
                     }
                 }
-            }
 
-            _uow.TeamMembers.Remove(membership);
-            await _uow.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+                if (team.OwnerId == userId)
+                {
+                    var remaining = team.Members
+                        .Where(m => m.UserId != userId)
+                        .OrderBy(m => m.JoinedAt)
+                        .ThenBy(m => m.TeamMemberId)
+                        .ToList();
+
+                    if (remaining.Count == 0)
+                    {
+                        _uow.Teams.Remove(team);
+                        await _uow.SaveChangesAsync(ct);
+                        return true;
+                    }
+
+                    var newOwner = remaining[0];
+                    team.OwnerId = newOwner.UserId;
+                    newOwner.Role = TeamRole.Owner;
+                    if (active is not null && hostNeedsTransfer && newHostId is null)
+                    {
+                        var newOwnerParticipant = await _uow.Sessions.GetParticipantAsync(active.SessionId, newOwner.UserId, ct);
+                        if (newOwnerParticipant is not null && newOwnerParticipant.LeftAt is null)
+                        {
+                            active.HostUserId = newOwner.UserId;
+                            newHostId = newOwner.UserId;
+                            hostChanged = true;
+                        }
+                    }
+                }
+
+                _uow.TeamMembers.Remove(membership);
+                await _uow.SaveChangesAsync(ct);
+                return false;
+            }, cancellationToken);
+
+            if (teamDeleted)
+            {
+                return new MessageResponse("You left and the team was deleted because it had no other members.");
+            }
 
             await _notifier.NotifyMemberLeftAsync(teamId, userId, cancellationToken);
             if (hostChanged && active is not null)

@@ -31,6 +31,7 @@ public class FocusFlowDbContext : DbContext
     public DbSet<ModerationAppeal> ModerationAppeals => Set<ModerationAppeal>();
     public DbSet<MessageInspection> MessageInspections => Set<MessageInspection>();
     public DbSet<PageVisit> PageVisits => Set<PageVisit>();
+    public DbSet<PlatformSetting> PlatformSettings => Set<PlatformSetting>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

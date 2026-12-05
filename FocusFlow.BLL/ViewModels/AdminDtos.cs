@@ -23,7 +23,9 @@ public record AdminOverviewDto(
     double TotalStudyHours,
     int AuditEvents,
     int ActiveSessions,
-    DateTime GeneratedAt);
+    DateTime GeneratedAt,
+    int TotalTasks = 0,
+    int PendingTasks = 0);
 
 public record AdminAuditLogDto(
     int AuditLogId,
@@ -184,6 +186,9 @@ public record AdminTeamDetailDto(
 
 public record AdminTeamActionRequest(string Reason);
 public record AdminTransferOwnershipRequest(string NewOwnerUserId, string Reason);
+public record AdminCreateTeamRequest(string TeamName, string OwnerUserId, string StudyMode, string? AccessMode);
+public record AdminUpdateTeamRequest(string TeamName, string StudyMode, string AccessMode, string Reason);
+public record AdminTeamMemberRequest(string UserId, string Reason);
 
 // ---------------------------------------------------------------------------
 // Moderation: reports, warnings, bans, appeals
@@ -331,7 +336,9 @@ public record AdminGlobalAnalyticsDto(
     IReadOnlyList<AdminChartPointDto> DeviceDistribution,
     IReadOnlyList<AdminChartPointDto> BrowserDistribution,
     IReadOnlyList<AdminCountryStatDto> Countries,
-    string GeographicNote);
+    string GeographicNote,
+    IReadOnlyList<AdminChartPointDto>? PeakHours = null,
+    string? PeakHourSummary = null);
 
 public record AdminLocationVisitDto(
     string Country,
@@ -366,6 +373,15 @@ public record AdminEndpointMetricDto(
 
 public record AdminMetricAvailabilityDto(string Metric, string Status, string Detail);
 
+public record AdminPerformanceCheckDto(
+    DateTime CheckedAtUtc,
+    string Mode,
+    int Score,
+    double DbLatencyMs,
+    double ApiP95Ms,
+    double ErrorRate,
+    long MemoryMb);
+
 public record AdminPerformanceDto(
     DateTime StartedAt,
     double UptimeHours,
@@ -383,4 +399,6 @@ public record AdminPerformanceDto(
     long ProcessMemoryBytes,
     int ThreadCount,
     IReadOnlyList<AdminMetricAvailabilityDto> DatabaseMetrics,
-    IReadOnlyList<AdminMetricAvailabilityDto> InfrastructureMetrics);
+    IReadOnlyList<AdminMetricAvailabilityDto> InfrastructureMetrics,
+    double DbLatencyMs = 0,
+    IReadOnlyList<AdminPerformanceCheckDto>? RecentChecks = null);

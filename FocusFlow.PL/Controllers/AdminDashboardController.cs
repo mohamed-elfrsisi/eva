@@ -35,4 +35,9 @@ public class AdminDashboardController : ControllerBase
     [Authorize(Policy = Permissions.ViewPerformanceAnalytics)]
     public async Task<IActionResult> Performance(CancellationToken cancellationToken)
         => Ok(await _performance.GetPerformanceAsync(cancellationToken));
+
+    [HttpPost("performance/check")]
+    [Authorize(Policy = Permissions.ViewPerformanceAnalytics)]
+    public async Task<IActionResult> RunPerformanceCheck([FromQuery] string mode = "desktop", CancellationToken cancellationToken = default)
+        => Ok(await _performance.RunCheckAsync(mode, cancellationToken));
 }

@@ -198,8 +198,19 @@ public class AdminAnalyticsService : IAdminAnalyticsService
             .Select(v => v.VisitedAt)
             .ToListAsync(cancellationToken);
 
-        var activityTrend = AdminHelpers.BuildDailySeries(
-            from, to.AddDays(-1), taskTimes.Concat(messageTimes).Concat(sessionTimes).Concat(loginTimes).Concat(visitTimes), "No data");
+        var allActivityTimes = taskTimes.Concat(messageTimes).Concat(sessionTimes).Concat(loginTimes).Concat(visitTimes).ToList();
+        var activityTrend = AdminHelpers.BuildDailySeries(from, to.AddDays(-1), allActivityTimes, "No data");
+
+        var hourCounts = allActivityTimes
+            .GroupBy(t => t.Hour)
+            .ToDictionary(g => g.Key, g => g.Count());
+        var peakHours = Enumerable.Range(0, 24)
+            .Select(h => new AdminChartPointDto($"{h:00}:00", hourCounts.GetValueOrDefault(h, 0)))
+            .ToList();
+        var maxHour = peakHours.OrderByDescending(p => p.Value).FirstOrDefault();
+        var peakHourSummary = maxHour is not null && maxHour.Value > 0
+            ? $"Peak load at {maxHour.Label} UTC ({maxHour.Value:0} events)"
+            : "No hourly traffic recorded yet";
 
         var features = new List<AdminFeatureUsageDto>
         {
@@ -225,7 +236,9 @@ public class AdminAnalyticsService : IAdminAnalyticsService
             audience.DeviceDistribution,
             audience.BrowserDistribution,
             audience.Countries,
-            audience.Note);
+            audience.Note,
+            peakHours,
+            peakHourSummary);
     }
 
     public async Task<AdminAudienceDto> GetAudienceAsync(DateTime? fromUtc, DateTime? toUtc, CancellationToken cancellationToken = default)

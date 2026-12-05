@@ -69,6 +69,7 @@ public static class DependencyInjection
         services.AddScoped<IAdminModerationService, AdminModerationService>();
         services.AddScoped<IAdminAnalyticsService, AdminAnalyticsService>();
         services.AddScoped<IAdminPerformanceService, AdminPerformanceService>();
+        services.AddScoped<IPlatformSettingsService, PlatformSettingsService>();
         services.AddSingleton<IRequestMetricsCollector, RequestMetricsCollector>();
 
         services.AddHostedService<EmailBackgroundService>();

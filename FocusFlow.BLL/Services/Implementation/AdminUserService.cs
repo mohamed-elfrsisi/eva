@@ -180,12 +180,13 @@ public class AdminUserService : IAdminUserService
         };
         user.PasswordHash = new PasswordHasher<User>().HashPassword(user, request.Password);
 
-        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
-        await _uow.Users.AddAsync(user, cancellationToken);
-        await _audit.WriteAsync(admin.UserId, admin.Email, "user.create", "User", user.UserId,
-            $"Created {user.Email} with role {role}.", cancellationToken);
-        await _uow.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        await _uow.ExecuteInTransactionAsync(async ct =>
+        {
+            await _uow.Users.AddAsync(user, ct);
+            await _audit.WriteAsync(admin.UserId, admin.Email, "user.create", "User", user.UserId,
+                $"Created {user.Email} with role {role}.", ct);
+            await _uow.SaveChangesAsync(ct);
+        }, cancellationToken);
 
         return ProfileMapper.ToAdminUserDto(user);
     }
@@ -196,13 +197,14 @@ public class AdminUserService : IAdminUserService
         var target = await LoadUserAsync(targetUserId, cancellationToken);
         var fullName = InputValidator.RequiredText(request.FullName, "Full name", 2, 100);
 
-        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
-        target.FullName = fullName;
-        target.EmailNotificationsEnabled = request.EmailNotificationsEnabled;
-        await _audit.WriteAsync(admin.UserId, admin.Email, "user.update", "User", target.UserId,
-            $"Updated permitted account fields for {target.Email}.", cancellationToken);
-        await _uow.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        await _uow.ExecuteInTransactionAsync(async ct =>
+        {
+            target.FullName = fullName;
+            target.EmailNotificationsEnabled = request.EmailNotificationsEnabled;
+            await _audit.WriteAsync(admin.UserId, admin.Email, "user.update", "User", target.UserId,
+                $"Updated permitted account fields for {target.Email}.", ct);
+            await _uow.SaveChangesAsync(ct);
+        }, cancellationToken);
 
         return ProfileMapper.ToAdminUserDto(target);
     }
@@ -235,12 +237,13 @@ public class AdminUserService : IAdminUserService
             throw new ConflictException("Only an email-verified account can be promoted.", "email_not_verified");
         }
 
-        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
-        target.Role = UserRole.Admin;
-        await _audit.WriteAsync(admin.UserId, admin.Email, "user.promote", "User", target.UserId,
-            $"Promoted {target.Email} to Admin.", cancellationToken);
-        await _uow.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        await _uow.ExecuteInTransactionAsync(async ct =>
+        {
+            target.Role = UserRole.Admin;
+            await _audit.WriteAsync(admin.UserId, admin.Email, "user.promote", "User", target.UserId,
+                $"Promoted {target.Email} to Admin.", ct);
+            await _uow.SaveChangesAsync(ct);
+        }, cancellationToken);
         return ProfileMapper.ToAdminUserDto(target);
     }
 
@@ -262,12 +265,13 @@ public class AdminUserService : IAdminUserService
             throw new ConflictException("At least one active admin must remain.", "last_admin");
         }
 
-        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
-        target.Role = UserRole.User;
-        await _audit.WriteAsync(admin.UserId, admin.Email, "user.demote", "User", target.UserId,
-            $"Demoted {target.Email} to User.", cancellationToken);
-        await _uow.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        await _uow.ExecuteInTransactionAsync(async ct =>
+        {
+            target.Role = UserRole.User;
+            await _audit.WriteAsync(admin.UserId, admin.Email, "user.demote", "User", target.UserId,
+                $"Demoted {target.Email} to User.", ct);
+            await _uow.SaveChangesAsync(ct);
+        }, cancellationToken);
         return ProfileMapper.ToAdminUserDto(target);
     }
 
@@ -282,38 +286,38 @@ public class AdminUserService : IAdminUserService
         var now = _clock.UtcNow;
         var expires = request.Days is > 0 ? now.AddDays(request.Days.Value) : (DateTime?)null;
 
-        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
-
-        foreach (var existing in await _uow.UserRestrictions.FindAsync(
-                     r => r.UserId == target.UserId && r.Type == RestrictionType.Suspension && r.IsActive,
-                     cancellationToken))
+        await _uow.ExecuteInTransactionAsync(async ct =>
         {
-            existing.IsActive = false;
-            existing.RevokedAt = now;
-            existing.RevokedByUserId = admin.UserId;
-            _uow.UserRestrictions.Update(existing);
-        }
+            foreach (var existing in await _uow.UserRestrictions.FindAsync(
+                         r => r.UserId == target.UserId && r.Type == RestrictionType.Suspension && r.IsActive,
+                         ct))
+            {
+                existing.IsActive = false;
+                existing.RevokedAt = now;
+                existing.RevokedByUserId = admin.UserId;
+                _uow.UserRestrictions.Update(existing);
+            }
 
-        target.IsActive = false;
-        await _uow.UserRestrictions.AddAsync(new UserRestriction
-        {
-            UserId = target.UserId,
-            Type = RestrictionType.Suspension,
-            Reason = reason,
-            IssuedByUserId = admin.UserId,
-            IssuedAt = now,
-            ExpiresAt = expires,
-            IsActive = true
+            target.IsActive = false;
+            await _uow.UserRestrictions.AddAsync(new UserRestriction
+            {
+                UserId = target.UserId,
+                Type = RestrictionType.Suspension,
+                Reason = reason,
+                IssuedByUserId = admin.UserId,
+                IssuedAt = now,
+                ExpiresAt = expires,
+                IsActive = true
+            }, ct);
+
+            await QueueNotificationAsync(target.UserId,
+                $"Your account has been suspended. Reason: {reason}", ct);
+
+            await _audit.WriteAsync(admin.UserId, admin.Email, "user.suspend", "User", target.UserId,
+                $"Suspended {target.Email}. Reason: {reason}", ct);
+
+            await _uow.SaveChangesAsync(ct);
         }, cancellationToken);
-
-        await QueueNotificationAsync(target.UserId,
-            $"Your account has been suspended. Reason: {reason}", cancellationToken);
-
-        await _audit.WriteAsync(admin.UserId, admin.Email, "user.suspend", "User", target.UserId,
-            $"Suspended {target.Email}. Reason: {reason}", cancellationToken);
-
-        await _uow.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
         return ProfileMapper.ToAdminUserDto(target);
     }
 
@@ -325,10 +329,11 @@ public class AdminUserService : IAdminUserService
 
         await GuardSelfAndLastAdminAsync(admin, target, cancellationToken);
 
-        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
-        await ApplyBanAsync(admin, target, reason, null, cancellationToken);
-        await _uow.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        await _uow.ExecuteInTransactionAsync(async ct =>
+        {
+            await ApplyBanAsync(admin, target, reason, null, ct);
+            await _uow.SaveChangesAsync(ct);
+        }, cancellationToken);
         return ProfileMapper.ToAdminUserDto(target);
     }
 
@@ -339,27 +344,27 @@ public class AdminUserService : IAdminUserService
         var text = InputValidator.RequiredText(reason, "Reason", 3, 2000);
         var now = _clock.UtcNow;
 
-        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
-
-        var restrictions = await _uow.UserRestrictions.FindAsync(
-            r => r.UserId == target.UserId && r.IsActive, cancellationToken);
-        foreach (var restriction in restrictions)
+        await _uow.ExecuteInTransactionAsync(async ct =>
         {
-            restriction.IsActive = false;
-            restriction.RevokedAt = now;
-            restriction.RevokedByUserId = admin.UserId;
-            _uow.UserRestrictions.Update(restriction);
-        }
+            var restrictions = await _uow.UserRestrictions.FindAsync(
+                r => r.UserId == target.UserId && r.IsActive, ct);
+            foreach (var restriction in restrictions)
+            {
+                restriction.IsActive = false;
+                restriction.RevokedAt = now;
+                restriction.RevokedByUserId = admin.UserId;
+                _uow.UserRestrictions.Update(restriction);
+            }
 
-        target.IsActive = true;
-        await QueueNotificationAsync(target.UserId,
-            $"Your account access has been restored. Reason: {text}", cancellationToken);
+            target.IsActive = true;
+            await QueueNotificationAsync(target.UserId,
+                $"Your account access has been restored. Reason: {text}", ct);
 
-        await _audit.WriteAsync(admin.UserId, admin.Email, "user.restore", "User", target.UserId,
-            $"Restored {target.Email}. Reason: {text}", cancellationToken);
+            await _audit.WriteAsync(admin.UserId, admin.Email, "user.restore", "User", target.UserId,
+                $"Restored {target.Email}. Reason: {text}", ct);
 
-        await _uow.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+            await _uow.SaveChangesAsync(ct);
+        }, cancellationToken);
         return ProfileMapper.ToAdminUserDto(target);
     }
 
@@ -372,26 +377,26 @@ public class AdminUserService : IAdminUserService
         await GuardSelfAndLastAdminAsync(admin, target, cancellationToken);
 
         var now = _clock.UtcNow;
-        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken);
-
-        if (target.Role == UserRole.Admin && target.IsActive)
+        await _uow.ExecuteInTransactionAsync(async ct =>
         {
-            target.Role = UserRole.User;
-        }
+            if (target.Role == UserRole.Admin && target.IsActive)
+            {
+                target.Role = UserRole.User;
+            }
 
-        var previousEmail = target.Email;
-        target.IsActive = false;
-        target.FullName = "Deleted user";
-        target.Email = $"deleted+{target.UserId}@deleted.local";
-        target.ProfileImage = null;
-        target.PasswordHash = new PasswordHasher<User>().HashPassword(target, Guid.NewGuid().ToString("N"));
-        target.EmailNotificationsEnabled = false;
+            var previousEmail = target.Email;
+            target.IsActive = false;
+            target.FullName = "Deleted user";
+            target.Email = $"deleted+{target.UserId}@deleted.local";
+            target.ProfileImage = null;
+            target.PasswordHash = new PasswordHasher<User>().HashPassword(target, Guid.NewGuid().ToString("N"));
+            target.EmailNotificationsEnabled = false;
 
-        await _audit.WriteAsync(admin.UserId, admin.Email, "user.delete", "User", target.UserId,
-            $"Anonymized account {previousEmail} under retention policy. Reason: {text}", cancellationToken);
+            await _audit.WriteAsync(admin.UserId, admin.Email, "user.delete", "User", target.UserId,
+                $"Anonymized account {previousEmail} under retention policy. Reason: {text}", ct);
 
-        await _uow.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+            await _uow.SaveChangesAsync(ct);
+        }, cancellationToken);
     }
 
     private async Task ApplyBanAsync(User adminUser, User target, string reason, int? reportId, CancellationToken cancellationToken)
