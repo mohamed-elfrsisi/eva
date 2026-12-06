@@ -1,8 +1,7 @@
-namespace FocusFlow.PL.Middleware;
-
 using System.Security.Claims;
-using FocusFlow.DAL.UnitOfWork.Abstraction;
 using Microsoft.IdentityModel.JsonWebTokens;
+
+namespace FocusFlow.PL.Middleware;
 
 public class UserAccessMiddleware
 {

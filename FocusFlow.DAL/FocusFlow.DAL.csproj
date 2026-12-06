@@ -16,9 +16,5 @@
     </PackageReference>
   </ItemGroup>
 
-  <ItemGroup>
-    <Folder Include="Repo\Abstraction\" />
-    <Folder Include="Repo\Implementation\" />
-  </ItemGroup>
 
 </Project>

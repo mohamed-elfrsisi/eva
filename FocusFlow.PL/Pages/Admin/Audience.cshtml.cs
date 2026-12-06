@@ -24,7 +24,7 @@ public class AudienceModel : PageModel
     {
         if (!User.IsInRole("Admin"))
         {
-            return Redirect("/dashboard.html");
+            return Redirect("/dashboard");
         }
 
         Audience = await _analytics.GetAudienceAsync(From, To, cancellationToken);

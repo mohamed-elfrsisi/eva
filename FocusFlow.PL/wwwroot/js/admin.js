@@ -2361,7 +2361,7 @@
       const user = await Api.get("/auth/me", { allowUnauthorized: true });
       Api.setUser(user);
       if (!user || user.role !== "Admin") {
-        location.replace("dashboard.html");
+        location.replace("/dashboard");
         return;
       }
       state.admin = user;

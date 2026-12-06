@@ -304,13 +304,13 @@
             UI.setLoading(button, true, "Starting…");
             try {
               const session = await Api.post("/sessions", payload);
-              location.href = "focus.html?sessionId=" + session.sessionId;
+              location.href = "/focus?sessionId=" + session.sessionId;
             } catch (error) {
               if (error.code === "solo_session_active" || error.code === "team_session_active") {
                 try {
                   const active = await Api.get("/sessions/active");
                   if (active) {
-                    location.href = (active.teamId ? "session-room.html" : "focus.html") + "?sessionId=" + active.sessionId;
+                    location.href = (active.teamId ? "/session-room" : "/focus") + "?sessionId=" + active.sessionId;
                     return false;
                   }
                 } catch {

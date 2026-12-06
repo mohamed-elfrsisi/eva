@@ -18,7 +18,7 @@ public class IndexModel : PageModel
     {
         if (!User.IsInRole("Admin"))
         {
-            return Redirect("/dashboard.html");
+            return Redirect("/dashboard");
         }
 
         Overview = await _dashboard.GetOverviewAsync(cancellationToken);

@@ -172,7 +172,7 @@
       ]),
       actions: [
         { label: "Add more tasks", className: "btn-ghost", onClick: () => { addTitle.focus(); } },
-        { label: "Back to dashboard", className: "btn", onClick: () => { location.href = "dashboard.html"; } },
+        { label: "Back to dashboard", className: "btn", onClick: () => { location.href = "/dashboard"; } },
         { label: "Finish session", className: "btn-primary", onClick: async ({ button }) => {
           UI.setLoading(button, true, "Finishing…");
           const closed = await closeSession();
@@ -201,8 +201,8 @@
         list
       ]),
       actions: [
-        { label: "Open tasks", className: "btn", onClick: () => { location.href = "tasks.html"; } },
-        { label: "Back to dashboard", className: "btn-primary", onClick: () => { location.href = "dashboard.html"; } }
+        { label: "Open tasks", className: "btn", onClick: () => { location.href = "/tasks"; } },
+        { label: "Back to dashboard", className: "btn-primary", onClick: () => { location.href = "/dashboard"; } }
       ],
       onClose: () => { /* stay on page; session is closed */ }
     });
@@ -246,7 +246,7 @@
         UI.clear(errorBox);
         errorBox.appendChild(UI.emptyState("✓", "This session has ended", "Start a new focus session from your tasks page.", {
           label: "Go to tasks",
-          onClick: () => location.href = "tasks.html"
+          onClick: () => location.href = "/tasks"
         }));
         return;
       }

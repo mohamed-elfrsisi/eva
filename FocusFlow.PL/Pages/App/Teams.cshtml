@@ -1,0 +1,34 @@
+@page "/teams"
+@{
+    ViewData["Title"] = "Teams";
+    ViewData["Page"] = "teams";
+    ViewData["SignalR"] = true;
+}
+
+<main class="container page">
+    <div class="page-header">
+      <div class="page-header-main">
+        <h1 class="page-title">Teams</h1>
+        <p class="page-subtitle">Study alongside people who keep you going.</p>
+      </div>
+      <div class="row row-wrap">
+        <button class="btn" type="button" id="join-team">Join a Team</button>
+        <button class="btn btn-primary" type="button" id="create-team">Create Team</button>
+      </div>
+    </div>
+
+    <div id="teams-loading" class="loading-center"><span class="spinner" aria-hidden="true"></span><span>Loading your teams…</span></div>
+    <div id="teams-content" hidden>
+      <div class="teams-grid" id="teams-grid"></div>
+      <div id="pending-section" hidden class="mt-6">
+        <h2 class="card-title mb-2">Pending requests</h2>
+        <div class="card card-pad" id="pending-list"></div>
+      </div>
+    </div>
+    <div id="teams-error" hidden></div>
+  </main>
+
+
+@section Scripts {
+  <script src="~/js/teams.js" asp-append-version="true" defer></script>
+}

@@ -148,7 +148,7 @@
     }
     content.hidden = false;
     closed = false;
-    backLink.href = session.teamId ? "team-room.html?teamId=" + session.teamId : "tasks.html";
+    backLink.href = session.teamId ? "/team-room?teamId=" + session.teamId : "/tasks";
     backLink.textContent = session.teamId ? "← Back to team" : "← Back to tasks";
     sessionTitle.textContent = session.teamId ? (session.teamName || "Team") + " session" : "Solo focus session";
     UI.clear(sessionMeta);
@@ -190,7 +190,7 @@
     errorBox.appendChild(UI.emptyState("✓", "This session has ended", "Head back to the team room to see the leaderboard, or start a fresh session.", {
       label: session && session.teamId ? "Back to team room" : "Back to tasks",
       onClick: () => {
-        location.href = session && session.teamId ? "team-room.html?teamId=" + session.teamId : "tasks.html";
+        location.href = session && session.teamId ? "/team-room?teamId=" + session.teamId : "/tasks";
       }
     }));
   }
@@ -425,9 +425,9 @@
         list
       ]),
       actions: [
-        { label: "Dashboard", className: "btn", onClick: () => { location.href = "dashboard.html"; } },
+        { label: "Dashboard", className: "btn", onClick: () => { location.href = "/dashboard"; } },
         { label: session && session.teamId ? "Back to team room" : "Back to tasks", className: "btn-primary", onClick: () => {
-          location.href = session && session.teamId ? "team-room.html?teamId=" + session.teamId : "tasks.html";
+          location.href = session && session.teamId ? "/team-room?teamId=" + session.teamId : "/tasks";
         } }
       ]
     });
@@ -576,7 +576,7 @@
         try { await hub.invoke("LeaveSession", sessionId); } catch { /* REST fallback */ }
       }
       await Api.post("/sessions/" + sessionId + "/leave");
-      location.href = session.teamId ? "team-room.html?teamId=" + session.teamId : "tasks.html";
+      location.href = session.teamId ? "/team-room?teamId=" + session.teamId : "/tasks";
     } catch (error) {
       UI.toast(error.message, "error");
     }
@@ -619,7 +619,7 @@
   if (!sessionId || Number.isNaN(sessionId)) {
     loading.hidden = true;
     errorBox.hidden = false;
-    errorBox.appendChild(UI.errorBlock("This session link is incomplete.", () => location.href = "teams.html"));
+    errorBox.appendChild(UI.errorBlock("This session link is incomplete.", () => location.href = "/teams"));
   } else {
     connectHub();
     loadSession(true);

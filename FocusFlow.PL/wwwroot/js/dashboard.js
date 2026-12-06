@@ -97,7 +97,7 @@
       empty.hidden = false;
       canvas.hidden = true;
       document.getElementById("team-list").appendChild(
-        UI.emptyState("◎", "No teams yet", "Create a team or join one to study together.", { label: "Go to Teams", onClick: () => location.href = "teams.html" })
+        UI.emptyState("◎", "No teams yet", "Create a team or join one to study together.", { label: "Go to Teams", onClick: () => location.href = "/teams" })
       );
       return;
     }
@@ -153,7 +153,7 @@
       const tasks = await Api.get("/tasks?date=" + today + "&status=open");
       UI.clear(container);
       if (!tasks.length) {
-        container.appendChild(UI.emptyState("✓", "Nothing due today", "Enjoy the breathing room, or plan something small.", { label: "Add a task", onClick: () => location.href = "tasks.html" }));
+        container.appendChild(UI.emptyState("✓", "Nothing due today", "Enjoy the breathing room, or plan something small.", { label: "Add a task", onClick: () => location.href = "/tasks" }));
         return;
       }
       tasks.slice(0, 5).forEach((task) => {
@@ -181,7 +181,7 @@
         ]));
       });
       if (tasks.length > 5) {
-        const more = UI.el("a", { class: "small", href: "tasks.html", text: "View all " + tasks.length + " open tasks" });
+        const more = UI.el("a", { class: "small", href: "/tasks", text: "View all " + tasks.length + " open tasks" });
         more.style.display = "inline-block";
         more.style.marginTop = "10px";
         container.appendChild(more);

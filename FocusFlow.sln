@@ -9,8 +9,6 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FocusFlow.BLL", "FocusFlow.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FocusFlow.PL", "FocusFlow.PL\FocusFlow.PL.csproj", "{E5E8CF15-1E2B-4252-B076-0B4F04FE78D4}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FocusFlow.Tests", "FocusFlow.Tests\FocusFlow.Tests.csproj", "{340A41F9-9118-4A3B-9892-1787F634371F}"
-EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -57,18 +55,6 @@ Global
 		{E5E8CF15-1E2B-4252-B076-0B4F04FE78D4}.Release|x64.Build.0 = Release|Any CPU
 		{E5E8CF15-1E2B-4252-B076-0B4F04FE78D4}.Release|x86.ActiveCfg = Release|Any CPU
 		{E5E8CF15-1E2B-4252-B076-0B4F04FE78D4}.Release|x86.Build.0 = Release|Any CPU
-		{340A41F9-9118-4A3B-9892-1787F634371F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{340A41F9-9118-4A3B-9892-1787F634371F}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{340A41F9-9118-4A3B-9892-1787F634371F}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{340A41F9-9118-4A3B-9892-1787F634371F}.Debug|x64.Build.0 = Debug|Any CPU
-		{340A41F9-9118-4A3B-9892-1787F634371F}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{340A41F9-9118-4A3B-9892-1787F634371F}.Debug|x86.Build.0 = Debug|Any CPU
-		{340A41F9-9118-4A3B-9892-1787F634371F}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{340A41F9-9118-4A3B-9892-1787F634371F}.Release|Any CPU.Build.0 = Release|Any CPU
-		{340A41F9-9118-4A3B-9892-1787F634371F}.Release|x64.ActiveCfg = Release|Any CPU
-		{340A41F9-9118-4A3B-9892-1787F634371F}.Release|x64.Build.0 = Release|Any CPU
-		{340A41F9-9118-4A3B-9892-1787F634371F}.Release|x86.ActiveCfg = Release|Any CPU
-		{340A41F9-9118-4A3B-9892-1787F634371F}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

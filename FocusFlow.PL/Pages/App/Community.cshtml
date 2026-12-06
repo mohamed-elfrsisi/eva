@@ -1,0 +1,76 @@
+@page "/community"
+@{
+    ViewData["Title"] = "Community";
+    ViewData["Page"] = "teams";
+    ViewData["SignalR"] = true;
+}
+
+@section Head {
+  <link rel="stylesheet" href="~/css/community.css" asp-append-version="true">
+}
+
+<main class="cm-page">
+  <div id="cm-status" class="loading-center"><span class="spinner" aria-hidden="true"></span><span>Opening the community…</span></div>
+
+  <div id="cm-shell" class="cm-shell" hidden>
+    <aside class="cm-sidebar" aria-label="Channels">
+      <div class="cm-sidebar-head">
+        <a id="cm-back" class="cm-back" href="/teams" title="Back to team room" aria-label="Back to team room">←</a>
+        <h1 id="cm-team-name" class="cm-team-name">Team</h1>
+        <span id="cm-conn" class="badge">…</span>
+      </div>
+      <div id="cm-owner-tools" class="cm-owner-tools" hidden>
+        <button id="cm-spam-btn" type="button" class="btn btn-sm btn-ghost">🛡 Spam protection</button>
+      </div>
+      <div id="cm-channels" class="cm-channels"></div>
+      <div id="cm-voice-dock" class="cm-voice-dock" hidden></div>
+    </aside>
+
+    <section class="cm-main" aria-label="Chat">
+      <header class="cm-main-head">
+        <button id="cm-sidebar-toggle" type="button" class="btn btn-ghost btn-sm cm-only-mobile" aria-label="Show channels">☰</button>
+        <div class="cm-main-titles">
+          <h2 id="cm-channel-title" class="cm-channel-title"># general</h2>
+          <p id="cm-channel-topic" class="cm-channel-topic small muted"></p>
+        </div>
+        <button id="cm-threads-btn" type="button" class="btn btn-sm">Threads</button>
+        <button id="cm-right-toggle" type="button" class="btn btn-ghost btn-sm cm-only-mobile" aria-label="Show members">👥</button>
+      </header>
+      <div id="cm-stage" class="cm-stage" hidden></div>
+      <div id="cm-main-body" class="cm-main-body"></div>
+    </section>
+
+    <aside id="cm-right" class="cm-right" aria-label="Members, threads and friends">
+      <div class="cm-right-tabs" role="tablist">
+        <button type="button" class="cm-right-tab active" data-right-tab="members" role="tab">Members <span id="cm-online-count" class="badge">0</span></button>
+        <button type="button" class="cm-right-tab" data-right-tab="thread" role="tab" hidden>Thread</button>
+        <button type="button" class="cm-right-tab" data-right-tab="friends" role="tab">Friends <span id="cm-dm-badge" class="badge badge-primary" hidden>0</span></button>
+      </div>
+      <div id="cm-right-members" class="cm-right-panel"><div id="cm-members"></div></div>
+      <div id="cm-right-thread" class="cm-right-panel cm-thread-panel" hidden>
+        <div class="cm-thread-head">
+          <strong id="cm-thread-title">Thread</strong>
+          <span>
+            <button id="cm-thread-archive" type="button" class="btn btn-ghost btn-sm">Archive</button>
+            <button id="cm-thread-close" type="button" class="btn btn-ghost btn-sm" aria-label="Close thread">×</button>
+          </span>
+        </div>
+        <div id="cm-thread-body" class="cm-thread-body"></div>
+      </div>
+      <div id="cm-right-friends" class="cm-right-panel" hidden></div>
+    </aside>
+  </div>
+  <div id="cm-audio" hidden></div>
+</main>
+
+@section Scripts {
+  <script src="~/js/community/core.js" asp-append-version="true" defer></script>
+  <script src="~/js/community/hub.js" asp-append-version="true" defer></script>
+  <script src="~/js/community/chat.js" asp-append-version="true" defer></script>
+  <script src="~/js/community/sidebar.js" asp-append-version="true" defer></script>
+  <script src="~/js/community/members.js" asp-append-version="true" defer></script>
+  <script src="~/js/community/spam.js" asp-append-version="true" defer></script>
+  <script src="~/js/community/friends.js" asp-append-version="true" defer></script>
+  <script src="~/js/community/voice.js" asp-append-version="true" defer></script>
+  <script src="~/js/community/main.js" asp-append-version="true" defer></script>
+}

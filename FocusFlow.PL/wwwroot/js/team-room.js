@@ -1,4 +1,4 @@
-/* Team room: members, leaderboard, chat, shared tasks, owner controls. */
+/* Team room: members, leaderboard, shared tasks, owner controls. Chat lives on the community page. */
 (function () {
   "use strict";
 
@@ -17,10 +17,6 @@
   const enterSession = document.getElementById("enter-session");
   const startSession = document.getElementById("start-session");
   const leaveButton = document.getElementById("leave-team");
-  const chatList = document.getElementById("chat-list");
-  const chatForm = document.getElementById("chat-form");
-  const chatInput = document.getElementById("chat-input");
-  const chatSend = document.getElementById("chat-send");
   const sharedTasksEl = document.getElementById("shared-tasks");
   const sharedCount = document.getElementById("shared-count");
   const sharedForm = document.getElementById("shared-task-form");
@@ -28,10 +24,11 @@
   const sharedPriority = document.getElementById("shared-priority");
 
   let room = null;
-  let messages = [];
   let requests = [];
   let sharedTasks = [];
   let hub = null;
+  const openCommunity = document.getElementById("open-community");
+  if (openCommunity) openCommunity.href = "/community?teamId=" + teamId;
 
   function currentUser() {
     return Api.getUser() || {};
@@ -53,14 +50,14 @@
 
     if (room.activeSession) {
       enterSession.hidden = false;
-      enterSession.href = "session-room.html?sessionId=" + room.activeSession.sessionId;
+      enterSession.href = "/session-room?sessionId=" + room.activeSession.sessionId;
       startSession.hidden = true;
       activeBanner.hidden = false;
       UI.clear(activeBanner);
       activeBanner.append(
         UI.el("span", { text: room.activeSession.startedByName + " started a " + room.activeSession.timerMode.toLowerCase() + " session." }),
         (() => {
-          const link = UI.el("a", { class: "btn btn-sm btn-primary", href: "session-room.html?sessionId=" + room.activeSession.sessionId, text: "Enter session" });
+          const link = UI.el("a", { class: "btn btn-sm btn-primary", href: "/session-room?sessionId=" + room.activeSession.sessionId, text: "Enter session" });
           return link;
         })()
       );
@@ -282,104 +279,6 @@
     }
   }
 
-  function addMessage(message, scroll = true) {
-    if (!message || messages.some((m) => m.messageId === message.messageId)) return;
-    messages.push(message);
-    messages.sort((a, b) => a.messageId - b.messageId);
-    renderMessages();
-    if (scroll) scrollChat();
-  }
-
-  function renderMessages() {
-    UI.clear(chatList);
-    if (!messages.length) {
-      chatList.appendChild(UI.el("div", { class: "empty", style: "padding:24px 8px" }, [
-        UI.el("p", { class: "small muted", text: "No messages yet. Say hello to your team." })
-      ]));
-      return;
-    }
-    messages.forEach((message) => {
-      const mine = isYou(message.senderId);
-      const metaChildren = [
-        UI.el("span", { class: "strong", text: mine ? "You" : message.senderName }),
-        UI.el("span", { text: UI.formatTime(message.sentAt) })
-      ];
-      if (!mine) {
-        const reportBtn = UI.el("button", {
-          type: "button",
-          class: "btn btn-ghost btn-sm",
-          style: "padding:1px 6px;font-size:11px;min-height:auto;margin-left:auto",
-          text: "Report"
-        });
-        reportBtn.addEventListener("click", () => openReportModal("Message", message.messageId, message.senderName));
-        metaChildren.push(reportBtn);
-      }
-      chatList.appendChild(UI.el("div", { class: "chat-msg" + (mine ? " mine" : "") }, [
-        UI.el("div", { class: "chat-meta" }, metaChildren),
-        UI.el("div", { class: "chat-bubble", text: message.content })
-      ]));
-    });
-  }
-
-  function openReportModal(targetType, targetId, label) {
-    const reasons = ["Spam", "Harassment", "Bullying", "Hate Speech", "Inappropriate Content", "Malicious Links", "Threats", "Impersonation", "Other"];
-    const form = UI.el("form", { class: "stack" }, [
-      UI.el("div", { class: "field" }, [
-        UI.el("label", { text: "Reason" }),
-        UI.el("select", { class: "input", name: "reason" }, reasons.map((r) => UI.el("option", { value: r, text: r })))
-      ]),
-      UI.el("div", { class: "field" }, [
-        UI.el("label", { text: "Details (optional)" }),
-        UI.el("textarea", { class: "input", name: "details", rows: "3", placeholder: "Describe why you are reporting this " + targetType.toLowerCase() })
-      ])
-    ]);
-    UI.modal({
-      title: "Report " + targetType + (label ? " · " + label : ""),
-      body: form,
-      actions: [
-        { label: "Cancel", className: "btn-ghost" },
-        {
-          label: "Submit report",
-          className: "btn-danger",
-          onClick: async ({ close, button }) => {
-            const reason = form.querySelector('[name="reason"]').value;
-            const details = form.querySelector('[name="details"]').value.trim();
-            button.disabled = true;
-            try {
-              await Api.post("/moderation/reports", {
-                targetType: targetType,
-                targetId: targetId,
-                reason: reason,
-                details: details || null
-              });
-              UI.toast("Report submitted for admin review.", "success");
-              close();
-            } catch (error) {
-              UI.toast(error.message, "error");
-              button.disabled = false;
-            }
-            return false;
-          }
-        }
-      ]
-    });
-  }
-
-  function scrollChat() {
-    chatList.scrollTop = chatList.scrollHeight;
-  }
-
-  async function loadMessages() {
-    try {
-      messages = await Api.get("/teams/" + teamId + "/messages?limit=50");
-      renderMessages();
-      scrollChat();
-    } catch (error) {
-      UI.clear(chatList);
-      chatList.appendChild(UI.errorBlock(error.message, loadMessages));
-    }
-  }
-
   async function loadRequests() {
     if (!room || !room.isOwner) return;
     try {
@@ -428,7 +327,7 @@
       renderHeader();
       renderMembers();
       renderOwnerPanel();
-      await Promise.all([loadMessages(), loadRequests(), loadSharedTasks()]);
+      await Promise.all([loadRequests(), loadSharedTasks()]);
       if (hub && hub.state === signalR.HubConnectionState.Connected) {
         hub.invoke("JoinTeam", teamId).catch(() => {});
       }
@@ -441,33 +340,11 @@
     }
   }
 
-  async function sendMessage(event) {
-    event.preventDefault();
-    const content = chatInput.value.trim();
-    if (!content) return;
-    UI.setLoading(chatSend, true, "…");
-    try {
-      const message = await Api.post("/teams/" + teamId + "/messages", { content });
-      addMessage(message);
-      chatInput.value = "";
-      chatInput.focus();
-    } catch (error) {
-      UI.toast(error.message, "error");
-    } finally {
-      UI.setLoading(chatSend, false);
-    }
-  }
-
   function connectHub() {
     hub = window.App ? App.teamConnection : null;
     if (!hub) {
-      const live = document.getElementById("chat-live");
-      if (live) live.hidden = true;
       return;
     }
-    hub.on("MessageReceived", (message) => {
-      if (message && Number(message.teamId) === teamId) addMessage(message);
-    });
     hub.on("MemberJoined", () => loadRoom(false));
     hub.on("MemberLeft", () => loadRoom(false));
     hub.on("LeaderboardUpdated", () => loadRoom(false));
@@ -493,8 +370,6 @@
       });
     });
   });
-
-  chatForm.addEventListener("submit", sendMessage);
 
   sharedForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -522,7 +397,7 @@
     startSession.disabled = true;
     try {
       const session = await Api.post("/sessions", { timerMode: room.studyMode, teamId });
-      location.href = "session-room.html?sessionId=" + session.sessionId;
+      location.href = "/session-room?sessionId=" + session.sessionId;
     } catch (error) {
       UI.toast(error.message, "error");
       startSession.disabled = false;
@@ -542,7 +417,7 @@
     if (!ok) return;
     try {
       await Api.post("/teams/" + teamId + "/leave");
-      location.href = "teams.html";
+      location.href = "/teams";
     } catch (error) {
       UI.toast(error.message, "error");
     }
@@ -551,7 +426,7 @@
   if (!teamId || Number.isNaN(teamId)) {
     loading.hidden = true;
     errorBox.hidden = false;
-    errorBox.appendChild(UI.errorBlock("This team link is incomplete.", () => location.href = "teams.html"));
+    errorBox.appendChild(UI.errorBlock("This team link is incomplete.", () => location.href = "/teams"));
   } else {
     connectHub();
     loadRoom(true);

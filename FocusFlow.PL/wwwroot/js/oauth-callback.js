@@ -11,7 +11,7 @@
   if (error) { fail(error); return; }
   Api.get("/auth/me", { allowUnauthorized: true }).then((user) => {
     Api.setSession(user);
-    const target = next && next.startsWith("/") && !next.startsWith("//") ? next : "dashboard.html";
+    const target = next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
     location.replace(target);
   }).catch(() => fail("We couldn't finish signing you in. Please try again."));
 })();

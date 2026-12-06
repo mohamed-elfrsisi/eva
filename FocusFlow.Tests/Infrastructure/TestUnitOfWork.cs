@@ -1,9 +1,3 @@
-using FocusFlow.BLL.Services.Abstraction;
-using FocusFlow.DAL.Data;
-using FocusFlow.DAL.Entities;
-using FocusFlow.DAL.Repositories;
-using FocusFlow.DAL.UnitOfWork.Implementation;
-
 namespace FocusFlow.Tests.Infrastructure;
 
 internal static class TestUnitOfWork
@@ -36,10 +30,14 @@ internal static class TestUnitOfWork
             new GenericRepository<ModerationAppeal>(context),
             new GenericRepository<MessageInspection>(context),
             new GenericRepository<PageVisit>(context),
-            new GenericRepository<PlatformSetting>(context));
-}
-
-internal sealed class FixedClock(DateTime utcNow) : IClock
-{
-    public DateTime UtcNow { get; } = utcNow;
+            new GenericRepository<PlatformSetting>(context),
+            new ChannelRepository(context),
+            new ChannelMessageRepository(context),
+            new GenericRepository<ChannelCategory>(context),
+            new GenericRepository<ChannelThread>(context),
+            new GenericRepository<MessageReaction>(context),
+            new GenericRepository<SpamIncident>(context),
+            new GenericRepository<DirectConversation>(context),
+            new DirectMessageRepository(context),
+            new FriendshipRepository(context));
 }

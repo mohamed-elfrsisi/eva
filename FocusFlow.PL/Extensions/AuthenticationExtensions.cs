@@ -1,6 +1,4 @@
 using System.Text;
-using FocusFlow.BLL.Options;
-using FocusFlow.PL.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;

@@ -1,13 +1,4 @@
 using System.Threading.RateLimiting;
-using FocusFlow.BLL;
-using FocusFlow.BLL.Exception;
-using FocusFlow.BLL.Seed;
-using FocusFlow.DAL.UnitOfWork.Abstraction;
-using FocusFlow.PL.Json;
-using FocusFlow.PL.Middleware;
-using FocusFlow.PL.Authorization;
-using FocusFlow.PL.Audience;
-using FocusFlow.PL.Services;
 using Microsoft.AspNetCore.Http.Features;
 using Serilog;
 
@@ -21,6 +12,7 @@ builder.Host.UseSerilog((context, services, configuration) => configuration
 
 builder.Services.AddBusinessLayer(builder.Configuration, builder.Environment, builder.Environment.ContentRootPath);
 builder.Services.AddSingleton<IRealtimeNotifier, SignalRRealtimeNotifier>();
+builder.Services.AddSingleton<ICommunityNotifier, SignalRCommunityNotifier>();
 
 builder.Services.AddFocusFlowAuthentication(builder.Environment);
 
@@ -133,7 +125,7 @@ app.Use(async (context, next) =>
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     context.Response.Headers["X-Frame-Options"] = "DENY";
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
-    context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(self), display-capture=(self), geolocation=()";
     context.Response.Headers["Content-Security-Policy"] =
         "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; " +
         "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; " +
@@ -147,7 +139,6 @@ if (!app.Environment.IsDevelopment())
     app.UseHttpsRedirection();
 }
 
-app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseCors("App");
@@ -167,6 +158,16 @@ app.MapGet("/admin.html", (HttpContext context) => Results.Redirect("/admin" + c
 app.MapGet("/forgot-password.html", (HttpContext context) => Results.Redirect("/forgot-password" + context.Request.QueryString));
 app.MapGet("/reset-password.html", (HttpContext context) => Results.Redirect("/reset-password" + context.Request.QueryString));
 app.MapGet("/verify.html", (HttpContext context) => Results.Redirect("/verify" + context.Request.QueryString));
+foreach (var (legacy, route) in new[]
+{
+    ("/index.html", "/"), ("/dashboard.html", "/dashboard"), ("/tasks.html", "/tasks"), ("/focus.html", "/focus"),
+    ("/teams.html", "/teams"), ("/team-room.html", "/team-room"), ("/session-room.html", "/session-room"),
+    ("/library.html", "/library"), ("/profile.html", "/profile")
+})
+{
+    app.MapGet(legacy, (HttpContext context) => Results.Redirect(route + context.Request.QueryString));
+}
+
 app.MapGet("/oauth-callback.html", (HttpContext context) => Results.Redirect("/oauth-callback" + context.Request.QueryString));
 
 app.MapGet("/health", async (IUnitOfWork uow, CancellationToken cancellationToken) =>
@@ -196,6 +197,7 @@ app.MapGet("/health", async (IUnitOfWork uow, CancellationToken cancellationToke
 });
 app.MapHub<TeamHub>("/hubs/team");
 app.MapHub<SessionHub>("/hubs/session");
+app.MapHub<CommunityHub>("/hubs/community");
 
 await AdminSeeder.SeedAsync(app.Services);
 

@@ -1,4 +1,3 @@
-
 namespace FocusFlow.BLL.BackgroundServices;
 
 public class EmailBackgroundService : BackgroundService

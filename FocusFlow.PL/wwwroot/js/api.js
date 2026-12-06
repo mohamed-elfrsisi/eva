@@ -72,7 +72,7 @@
 
     if (response.status === 401 && !options.allowUnauthorized) {
       clearSession();
-      if (!location.pathname.endsWith("/login") && !location.pathname.endsWith("index.html")) {
+      if (!location.pathname.endsWith("/login") && location.pathname !== "/") {
         location.replace("/login?expired=1");
       }
       throw await parseError(response);

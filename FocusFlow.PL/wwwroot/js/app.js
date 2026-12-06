@@ -44,7 +44,7 @@
   if (authMode === "guest") {
     Api.get("/auth/me", { allowUnauthorized: true }).then((user) => {
       Api.setUser(user);
-      if (document.body.dataset.guestRedirect !== "stay") location.replace("dashboard.html");
+      if (document.body.dataset.guestRedirect !== "stay") location.replace("/dashboard");
     }).catch(() => Api.clearSession());
     return;
   }
@@ -56,11 +56,12 @@
 
   let currentUser = cachedUser;
   const links = [
-    { page: "dashboard", href: "dashboard.html", label: "Dashboard" },
-    { page: "tasks", href: "tasks.html", label: "Tasks" },
-    { page: "teams", href: "teams.html", label: "Teams" },
-    { page: "library", href: "library.html", label: "Library" },
-    { page: "profile", href: "profile.html", label: "Profile" }
+    { page: "dashboard", href: "/dashboard", label: "Dashboard" },
+    { page: "tasks", href: "/tasks", label: "Tasks" },
+    { page: "teams", href: "/teams", label: "Teams" },
+    { page: "friends", href: "/friends", label: "Friends" },
+    { page: "library", href: "/library", label: "Library" },
+    { page: "profile", href: "/profile", label: "Profile" }
   ];
   if (page === "admin" || (currentUser && currentUser.role === "Admin")) links.push({ page: "admin", href: "/admin", label: "Admin" });
 
@@ -98,7 +99,7 @@
     if (!placeholder) return;
     const header = UI.el("header", { class: "topnav" });
     const inner = UI.el("div", { class: "topnav-inner" });
-    const brand = UI.el("a", { class: "brand", href: "dashboard.html", "aria-label": "Focus Flow home" }, [
+    const brand = UI.el("a", { class: "brand", href: "/dashboard", "aria-label": "Focus Flow home" }, [
       logo(),
       UI.el("span", { class: "brand-name", text: "Focus Flow" })
     ]);
@@ -138,7 +139,7 @@
     bell.appendChild(badge);
     const avatarButton = UI.el("button", { class: "nav-avatar", type: "button", id: "nav-avatar", "aria-label": "Open profile" });
     avatarButton.appendChild(UI.avatarElement(currentUser || { name: "You" }, ""));
-    avatarButton.addEventListener("click", () => { location.href = "profile.html"; });
+    avatarButton.addEventListener("click", () => { location.href = "/profile"; });
     const menuButton = UI.el("button", { class: "nav-toggle", type: "button", id: "nav-toggle", "aria-label": "Open menu", "aria-expanded": "false" });
     menuButton.appendChild(svg("M4 6h16M4 12h16M4 18h16"));
     right.appendChild(langBtn);
@@ -255,12 +256,18 @@
 
   function notificationLink(notification) {
     if (notification.notifType === "SessionStarted" && notification.referenceId) {
-      return "session-room.html?sessionId=" + notification.referenceId;
+      return "/session-room?sessionId=" + notification.referenceId;
+    }
+    if (["DirectMessage", "FriendRequest", "FriendAccepted"].includes(notification.notifType)) {
+      return "/friends";
+    }
+    if (["Mention", "ThreadReply", "SpamMuted"].includes(notification.notifType) && notification.referenceId) {
+      return "/community?teamId=" + notification.referenceId;
     }
     if (notification.referenceId) {
-      return "team-room.html?teamId=" + notification.referenceId;
+      return "/team-room?teamId=" + notification.referenceId;
     }
-    return "teams.html";
+    return "/teams";
   }
 
   function renderNotifications() {
@@ -349,7 +356,7 @@
     const banner = UI.el("div", { class: "session-banner", role: "status" }, [
       UI.el("span", { text: (payload.startedByName || "Someone") + " started a session" + (payload.teamName ? " in " + payload.teamName : "") + "." }),
       (() => {
-        const enter = UI.el("a", { href: "session-room.html?sessionId=" + payload.sessionId, text: "Enter session" });
+        const enter = UI.el("a", { href: "/session-room?sessionId=" + payload.sessionId, text: "Enter session" });
         return enter;
       })()
     ]);

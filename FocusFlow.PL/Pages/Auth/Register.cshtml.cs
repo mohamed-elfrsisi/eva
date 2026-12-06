@@ -24,7 +24,7 @@ public class RegisterModel : PageModel
 
     public IActionResult OnGet()
     {
-        return User.Identity?.IsAuthenticated == true ? LocalRedirect("/dashboard.html") : Page();
+        return User.Identity?.IsAuthenticated == true ? LocalRedirect("/dashboard") : Page();
     }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)

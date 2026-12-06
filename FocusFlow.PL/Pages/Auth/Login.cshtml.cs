@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using FocusFlow.PL.Services;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace FocusFlow.PL.Pages.Auth;
@@ -8,7 +7,7 @@ namespace FocusFlow.PL.Pages.Auth;
 [EnableRateLimiting("auth")]
 public class LoginModel : PageModel
 {
-    private const string DefaultTarget = "/dashboard.html";
+    private const string DefaultTarget = "/dashboard";
     private readonly IAuthService _auth;
     private readonly IAuthEventLogger _authEvents;
 
@@ -52,13 +51,13 @@ public class LoginModel : PageModel
         {
             var result = await _auth.LoginAsync(new LoginRequest(Input.Email.Trim(), Input.Password), cancellationToken);
             await HttpContext.SignInUserAsync(result.User);
-            await _authEvents.LogAsync(HttpContext, FocusFlow.DAL.Entities.AuthEventType.LoginSuccess,
+            await _authEvents.LogAsync(HttpContext, AuthEventType.LoginSuccess,
                 result.User.UserId, result.User.Email, "password", cancellationToken);
             return LocalRedirect(Target());
         }
         catch (AppException ex)
         {
-            await _authEvents.LogAsync(HttpContext, FocusFlow.DAL.Entities.AuthEventType.LoginFailed,
+            await _authEvents.LogAsync(HttpContext, AuthEventType.LoginFailed,
                 null, Input.Email, "password", cancellationToken);
             ErrorMessage = ex.Code == "email_not_verified"
                 ? "Please verify your email before logging in. Check your inbox or resend the verification link."

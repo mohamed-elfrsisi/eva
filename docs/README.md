@@ -1,4 +1,3 @@
-# Focus Flow — project specification pack
 
 Focus Flow is a gamified study web app: tasks with priorities, solo Pomodoro/normal focus sessions, daily/weekly goals, team study sessions with shared boxes, chat and a cumulative leaderboard, a file library, a profile, and a role-based admin area (users, moderation, analytics and audit).
 

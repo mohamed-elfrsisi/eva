@@ -68,8 +68,8 @@
       team.hasActiveSession ? UI.el("span", { class: "badge badge-success", text: "● Session running" }) : null,
       UI.el("div", { class: "team-card-foot" }, [
         team.hasActiveSession
-          ? UI.el("a", { class: "btn btn-primary btn-sm", href: "session-room.html?sessionId=" + team.activeSessionId, text: "Enter Session" })
-          : UI.el("a", { class: "btn btn-primary btn-sm", href: "team-room.html?teamId=" + team.teamId, text: "Enter Team Room" })
+          ? UI.el("a", { class: "btn btn-primary btn-sm", href: "/session-room?sessionId=" + team.activeSessionId, text: "Enter Session" })
+          : UI.el("a", { class: "btn btn-primary btn-sm", href: "/team-room?teamId=" + team.teamId, text: "Enter Team Room" })
       ])
     ]);
     return card;
@@ -144,7 +144,7 @@
             UI.setLoading(button, true, "Creating…");
             try {
               const team = await Api.post("/teams", { teamName: name.value.trim(), studyMode: mode });
-              location.href = "team-room.html?teamId=" + team.teamId;
+              location.href = "/team-room?teamId=" + team.teamId;
             } catch (error) {
               UI.toast(error.message, "error");
               UI.setLoading(button, false);
@@ -280,7 +280,7 @@
     try {
       const result = await Api.post("/teams/invite/" + encodeURIComponent(token) + "/join");
       if (result.status === "joined") {
-        location.href = "team-room.html?teamId=" + result.teamId;
+        location.href = "/team-room?teamId=" + result.teamId;
         return;
       }
       let name = "Team " + result.teamId;
