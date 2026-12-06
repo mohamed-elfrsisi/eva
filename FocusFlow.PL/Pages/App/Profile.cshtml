@@ -10,7 +10,13 @@
         <h1 class="page-title">Profile</h1>
         <p class="muted">Your account, your pace.</p>
       </div>
-      <button class="btn" type="button" id="logout">Log out</button>
+      <div class="row">
+        @if (User.IsInRole("Admin"))
+        {
+          <a class="btn btn-primary" href="/admin" id="open-admin-console">Admin console</a>
+        }
+        <button class="btn" type="button" id="logout">Log out</button>
+      </div>
     </div>
 
     <div id="profile-loading" class="loading-center">

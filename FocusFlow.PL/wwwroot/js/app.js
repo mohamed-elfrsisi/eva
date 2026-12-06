@@ -7,20 +7,20 @@
 
   (function applyUserAccent() {
     const accents = {
-      purple: { primary: "#5B5BD6", dark: "#4747B8", soft: "#EFEBF8", bg: "#F8F4EC", surface: "#FFFDF8", border: "#E6DEC9", bgGlow: "rgba(245,196,105,.22)" },
+      purple: { primary: "#611F69", dark: "#7C3085", soft: "#EFEBF8", bg: "#F8F4EC", surface: "#FFFDF8", border: "#E6DEC9", bgGlow: "rgba(97,31,105,.30)" },
       amber: { primary: "#D97706", dark: "#B45309", soft: "#FEF3C7", bg: "#FAF4E8", surface: "#FFFDF7", border: "#E6D6B8", bgGlow: "rgba(245,185,80,.26)" },
       slate: { primary: "#0284C7", dark: "#0369A1", soft: "#E4F0F7", bg: "#F6F5EE", surface: "#FDFCF8", border: "#D7DFD8", bgGlow: "rgba(245,205,130,.20)" },
       mint: { primary: "#16A34A", dark: "#15803D", soft: "#E3F5E8", bg: "#F6F6ED", surface: "#FCFDF8", border: "#D2E0C8", bgGlow: "rgba(245,205,130,.20)" }
     };
     try {
       const name = localStorage.getItem("ff_admin_accent") || "purple";
-      const isDark = (localStorage.getItem("ff_admin_theme") || "light") === "dark";
+      const isDark = (localStorage.getItem("ff_admin_theme") || "dark") === "dark";
       const p = accents[name] || accents.purple;
       const root = document.documentElement;
       document.body.classList.toggle("user-dark", isDark);
       root.style.setProperty("--c-primary", p.primary);
       root.style.setProperty("--c-primary-dark", p.dark);
-      root.style.setProperty("--c-primary-soft", isDark ? "rgba(108,99,255,.18)" : p.soft);
+      root.style.setProperty("--c-primary-soft", isDark ? p.primary + "2E" : p.soft);
       if (!isDark) {
         root.style.setProperty("--c-bg", p.bg);
         root.style.setProperty("--c-surface", p.surface);
@@ -40,7 +40,8 @@
     s.defer = true;
     document.head.appendChild(s);
   }
-  const cachedUser = Api.getUser();
+  let currentUser = Api.getUser();
+  const cachedUser = currentUser;
   if (authMode === "guest") {
     Api.get("/auth/me", { allowUnauthorized: true }).then((user) => {
       Api.setUser(user);
@@ -49,12 +50,56 @@
     return;
   }
   if (authMode === "required" && !cachedUser) {
-    Api.get("/auth/me", { allowUnauthorized: true }).then((user) => Api.setUser(user)).catch(() => {
+    Api.get("/auth/me", { allowUnauthorized: true }).then((user) => {
+      Api.setUser(user);
+      currentUser = user;
+      addAdminAccess();
+    }).catch(() => {
       location.replace("/login?next=" + encodeURIComponent(location.pathname + location.search));
     });
   }
 
-  let currentUser = cachedUser;
+  function isAdminUser(user) {
+    return !!user && String(user.role || "").toLowerCase() === "admin";
+  }
+
+  function addAdminAccess() {
+    if (!isAdminUser(currentUser)) return;
+    if (!links.some((link) => link.page === "admin")) {
+      links.push({ page: "admin", href: "/admin", label: "Admin" });
+    }
+    const nav = document.querySelector(".nav-links");
+    if (nav && !nav.querySelector('a[href="/admin"]')) {
+      nav.appendChild(UI.el("a", {
+        class: "nav-link nav-link-admin" + (page === "admin" ? " active" : ""),
+        href: "/admin",
+        text: "Admin",
+        "aria-current": page === "admin" ? "page" : null
+      }));
+    }
+    const mobile = document.getElementById("mobile-menu");
+    if (mobile && !mobile.querySelector('a[href="/admin"]')) {
+      const logout = Array.from(mobile.querySelectorAll("a")).find((a) => /log out/i.test(a.textContent || ""));
+      const adminLink = UI.el("a", { class: page === "admin" ? "active" : "", href: "/admin", text: "Admin console" });
+      if (logout) mobile.insertBefore(adminLink, logout); else mobile.appendChild(adminLink);
+    }
+    const right = document.querySelector(".nav-right");
+    if (right && !document.getElementById("nav-admin-quick")) {
+      const quick = UI.el("a", {
+        class: "nav-admin-quick",
+        href: "/admin",
+        id: "nav-admin-quick",
+        title: "Open admin console",
+        "aria-label": "Open admin console"
+      });
+      quick.appendChild(svg("M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"));
+      quick.appendChild(UI.el("span", { text: "Admin" }));
+      const avatar = document.getElementById("nav-avatar");
+      if (avatar && avatar.parentElement === right) right.insertBefore(quick, avatar);
+      else right.appendChild(quick);
+    }
+  }
+
   const links = [
     { page: "dashboard", href: "/dashboard", label: "Dashboard" },
     { page: "tasks", href: "/tasks", label: "Tasks" },
@@ -63,7 +108,7 @@
     { page: "library", href: "/library", label: "Library" },
     { page: "profile", href: "/profile", label: "Profile" }
   ];
-  if (page === "admin" || (currentUser && currentUser.role === "Admin")) links.push({ page: "admin", href: "/admin", label: "Admin" });
+  if (page === "admin" || isAdminUser(currentUser)) links.push({ page: "admin", href: "/admin", label: "Admin" });
 
   let notifications = [];
   let unreadCount = 0;
@@ -153,6 +198,7 @@
     inner.appendChild(right);
     header.appendChild(inner);
     placeholder.replaceWith(header);
+    document.body.classList.add("has-app-nav");
 
     const mobile = UI.el("nav", { class: "mobile-menu", id: "mobile-menu", "aria-label": "Mobile navigation" });
     links.forEach((link) => {
@@ -205,6 +251,7 @@
         role: profile.role || (currentUser && currentUser.role)
       };
       Api.setUser(currentUser);
+      addAdminAccess();
       const button = document.getElementById("nav-avatar");
       if (button) {
         UI.clear(button);
@@ -424,6 +471,7 @@
   }
 
   buildNav();
+  addAdminAccess();
   refreshUser();
   loadNotifications();
   checkActiveSessions();

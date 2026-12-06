@@ -11,13 +11,14 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <meta name="theme-color" content="#6C63FF">
+  <meta name="theme-color" content="#350D36">
   <link rel="stylesheet" href="/css/site.css" asp-append-version="true">
+  <link rel="stylesheet" href="/css/aubergine.css" asp-append-version="true">
 </head>
-<body class="auth-shell min-h-screen text-slate-100 antialiased">
+<body class="auth-shell ff-auth min-h-screen text-slate-100 antialiased">
   <main class="mx-auto flex min-h-screen max-w-7xl items-center justify-center px-4 py-10 sm:px-6">
-    <div class="grid w-full overflow-hidden rounded-[2rem] border border-white/10 bg-white/[0.03] shadow-2xl shadow-black/50 lg:grid-cols-[1.05fr_1fr]">
-      <aside class="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-indigo-600/25 via-slate-950 to-slate-950 p-10 lg:flex">
+    <div class="auth-frame grid w-full overflow-hidden rounded-[2rem] border border-white/10 bg-white/[0.03] shadow-2xl shadow-black/50 lg:grid-cols-[1.05fr_1fr]">
+      <aside class="auth-aside relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-indigo-600/25 via-slate-950 to-slate-950 p-10 lg:flex">
         <div class="absolute -left-24 -top-24 h-72 w-72 rounded-full bg-indigo-500/20 blur-3xl"></div>
         <div class="absolute -bottom-28 -right-20 h-80 w-80 rounded-full bg-amber-400/10 blur-3xl"></div>
         <a class="relative flex items-center gap-3" href="/">
@@ -37,7 +38,7 @@
         <p class="relative text-xs text-slate-500">Focused study, calmer days.</p>
       </aside>
 
-      <section class="bg-slate-950/80 p-6 sm:p-10 lg:p-12">
+      <section class="auth-form-panel bg-slate-950/80 p-6 sm:p-10 lg:p-12">
         <a class="mb-8 flex items-center gap-3 lg:hidden" href="/">
           <img src="/favicon-192x192.png" alt="" width="36" height="36" class="rounded-lg">
           <span class="font-semibold tracking-tight text-white">Focus Flow</span>

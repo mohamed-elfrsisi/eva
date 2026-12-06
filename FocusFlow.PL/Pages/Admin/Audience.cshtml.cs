@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace FocusFlow.PL.Pages.Admin;
 
-[Authorize]
 public class AudienceModel : PageModel
 {
     private readonly IAdminAnalyticsService _analytics;
@@ -22,6 +21,12 @@ public class AudienceModel : PageModel
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
+        if (User.Identity?.IsAuthenticated != true)
+        {
+            var next = Uri.EscapeDataString(Request.Path + Request.QueryString);
+            return Redirect("/login?next=" + next);
+        }
+
         if (!User.IsInRole("Admin"))
         {
             return Redirect("/dashboard");
