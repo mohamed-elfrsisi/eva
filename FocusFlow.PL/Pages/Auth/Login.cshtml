@@ -1,0 +1,56 @@
+@page "/login"
+@model FocusFlow.PL.Pages.Auth.LoginModel
+@{
+    ViewData["Title"] = "Log in";
+    ViewData["BemoMood"] = "idle";
+    ViewData["BemoMessage"] = "Hi, I’m Bemo — your AI study assistant.";
+}
+
+<partial name="_Bemo" />
+
+<header class="auth-head">
+  <h1>Welcome back</h1>
+  <p>Log in to continue your focus streak and pick up where you left off.</p>
+</header>
+
+@if (!string.IsNullOrEmpty(Model.Notice))
+{
+  <div class="alert alert-info" role="status">@Model.Notice</div>
+}
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+  <div class="alert alert-error" role="alert">@Model.ErrorMessage</div>
+}
+
+<form method="post" class="auth-form" data-loading-text="Logging in…">
+  <input type="hidden" name="next" value="@Model.ReturnUrl" />
+
+  <div class="field">
+    <label asp-for="Input.Email">Email</label>
+    <input asp-for="Input.Email" class="input" type="email" autocomplete="email" placeholder="you@example.com" autofocus data-bemo-email />
+    <span asp-validation-for="Input.Email" class="field-error"></span>
+  </div>
+
+  <div class="field">
+    <div class="label-row">
+      <label asp-for="Input.Password">Password</label>
+      <a href="/forgot-password">Forgot password?</a>
+    </div>
+    <div class="input-wrap">
+      <input asp-for="Input.Password" class="input" type="password" autocomplete="current-password" placeholder="Your password" data-bemo-password />
+      <button type="button" class="reveal" data-toggle-password aria-pressed="false" aria-label="Show password">Show</button>
+    </div>
+    <span asp-validation-for="Input.Password" class="field-error"></span>
+  </div>
+
+  <button class="btn-primary auth-submit" type="submit" data-bemo-submit>Log in</button>
+
+  @if (Model.ShowResend)
+  {
+    <button class="btn-secondary auth-submit" type="submit" asp-page-handler="resend" formnovalidate>Resend verification email</button>
+  }
+</form>
+
+<partial name="_OAuthButtons" />
+
+<p class="auth-switch">No account? <a href="/register">Sign up</a></p>
