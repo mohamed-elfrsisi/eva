@@ -10,6 +10,8 @@
   const errorBox = document.getElementById("library-error");
   const summary = document.getElementById("library-summary");
   const addButton = document.getElementById("add-item");
+  const aiButton = document.getElementById("ai-library-summary");
+  const aiOut = document.getElementById("ai-library-summary-out");
 
   let items = [];
 
@@ -294,6 +296,27 @@
     });
   }
 
+  async function summarizeLibrary() {
+    if (!aiButton || !aiOut) return;
+    UI.setLoading(aiButton, true, "Summarizing…");
+    aiOut.textContent = "Thinking…";
+    try {
+      const result = await Api.post("/ai/library/summarize", {
+        items: items.map((item) => ({
+          name: item.name,
+          fileType: item.fileType,
+          fileSize: item.fileSize,
+          uploadedAt: item.uploadedAt
+        }))
+      });
+      aiOut.textContent = result.text;
+    } catch (error) {
+      aiOut.textContent = error.message;
+    } finally {
+      UI.setLoading(aiButton, false);
+    }
+  }
+
   async function load() {
     loading.hidden = false;
     errorBox.hidden = true;
@@ -315,5 +338,6 @@
   }
 
   addButton.addEventListener("click", openAddDialog);
+  if (aiButton) aiButton.addEventListener("click", summarizeLibrary);
   load();
 })();

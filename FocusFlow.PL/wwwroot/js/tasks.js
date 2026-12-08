@@ -7,6 +7,8 @@
   let openCount = 0;
   const groupsEl = document.getElementById("task-groups");
   const startButton = document.getElementById("start-focus");
+  const summaryButton = document.getElementById("ai-tasks-summary");
+  const summaryOut = document.getElementById("ai-tasks-summary-out");
   const dueInput = document.getElementById("task-due");
   dueInput.value = UI.todayDate();
 
@@ -49,6 +51,72 @@
     }
   }
 
+  function breakDown(task) {
+    const body = UI.el("div", { class: "ai-breakdown" }, UI.loadingBlock("Breaking it down…"));
+    const controller = UI.modal({
+      title: "Break down task",
+      body,
+      actions: [
+        { label: "Cancel", className: "btn-ghost" },
+        {
+          label: "Add selected",
+          className: "btn-primary",
+          onClick: async ({ button }) => {
+            const boxes = Array.from(body.querySelectorAll("input[data-subtask]"));
+            if (!boxes.length) {
+              UI.toast("Nothing to add. Close this dialog or try again.", "info");
+              return false;
+            }
+            const selected = boxes.filter((box) => box.checked);
+            if (!selected.length) {
+              UI.toast("Select at least one subtask.", "error");
+              return false;
+            }
+            UI.setLoading(button, true, "Adding…");
+            try {
+              for (const box of selected) {
+                await Api.post("/tasks", {
+                  title: box.dataset.title,
+                  priority: task.priority,
+                  dueDate: task.dueDate
+                });
+              }
+              UI.toast(selected.length + " task" + (selected.length === 1 ? "" : "s") + " added.", "success");
+              await load();
+            } catch (error) {
+              UI.toast(error.message, "error");
+              UI.setLoading(button, false);
+              return false;
+            }
+          }
+        }
+      ]
+    });
+
+    Api.post("/ai/tasks/breakdown", { title: task.title, priority: task.priority, dueDate: task.dueDate })
+      .then((result) => {
+        UI.clear(body);
+        if (result.note) body.appendChild(UI.el("p", { class: "ai-note", text: result.note }));
+        (result.subtasks || []).forEach((subtask) => {
+          const checkbox = UI.el("input", { type: "checkbox", checked: true });
+          checkbox.dataset.subtask = "1";
+          checkbox.dataset.title = subtask.title;
+          body.appendChild(UI.el("label", { class: "ai-subtask" }, [
+            checkbox,
+            UI.el("span", { class: "ai-subtask-title", text: subtask.title }),
+            UI.el("span", { class: "ai-subtask-min", text: subtask.minutes + " min" })
+          ]));
+        });
+      })
+      .catch((error) => {
+        UI.clear(body);
+        body.appendChild(UI.el("p", { class: "ai-failure", text: error.message }));
+        const manual = UI.el("button", { class: "btn btn-sm", type: "button", text: "Add tasks manually" });
+        manual.addEventListener("click", () => controller.close());
+        body.appendChild(manual);
+      });
+  }
+
   function taskRow(task) {
     const checkbox = UI.el("input", {
       class: "task-check",
@@ -69,6 +137,8 @@
       meta.appendChild(UI.el("span", { class: "badge badge-danger", text: "Overdue" }));
     }
 
+    const breakdown = UI.el("button", { class: "btn btn-ghost btn-sm", type: "button", text: "Break down", "aria-label": "Break down " + task.title });
+    breakdown.addEventListener("click", () => breakDown(task));
     const edit = UI.el("button", { class: "btn btn-ghost btn-sm", type: "button", text: "Edit", "aria-label": "Edit " + task.title });
     edit.addEventListener("click", () => editTask(task));
     const remove = UI.el("button", { class: "btn btn-ghost btn-sm danger", type: "button", text: "Delete", "aria-label": "Delete " + task.title });
@@ -94,7 +164,7 @@
     return UI.el("div", { class: "task-row " + UI.priorityClass(task.priority) + (task.isDone ? " done" : "") }, [
       checkbox,
       UI.el("div", { class: "task-main" }, [title, meta]),
-      UI.el("div", { class: "task-actions" }, [edit, remove])
+      UI.el("div", { class: "task-actions" }, [task.isDone ? null : breakdown, edit, remove])
     ]);
   }
 
@@ -129,6 +199,27 @@
       items.forEach((task) => section.appendChild(taskRow(task)));
       groupsEl.appendChild(section);
     });
+  }
+
+  async function summarizeTasks() {
+    if (!summaryButton || !summaryOut) return;
+    UI.setLoading(summaryButton, true, "Summarizing…");
+    summaryOut.textContent = "Thinking…";
+    try {
+      const result = await Api.post("/ai/tasks/summarize", {
+        tasks: tasks.map((task) => ({
+          title: task.title,
+          priority: task.priority,
+          dueDate: task.dueDate,
+          isDone: task.isDone
+        }))
+      });
+      summaryOut.textContent = result.text;
+    } catch (error) {
+      summaryOut.textContent = error.message;
+    } finally {
+      UI.setLoading(summaryButton, false);
+    }
   }
 
   function editTask(task) {
@@ -326,6 +417,8 @@
       ]
     });
   });
+
+  if (summaryButton) summaryButton.addEventListener("click", summarizeTasks);
 
   load();
 })();

@@ -11,6 +11,8 @@
   const firstName = String(user.fullName || user.name || "").split(" ")[0];
   let weekChart = null;
   let data = null;
+  let aiState = null;
+  let aiWired = false;
 
   /* ---------------------------------------------------------------- helpers */
   const ymd = (date) => UI.dateInputValue(date);
@@ -280,6 +282,76 @@
     });
   }
 
+  function renderAiCard(s, openTasks) {
+    aiState = {
+      facts: {
+        dailyTarget: s.goals.daily.target,
+        dailyDone: s.goals.daily.done,
+        weeklyTarget: s.goals.weekly.target,
+        weeklyDone: s.goals.weekly.done,
+        openTasks: openTasks.length,
+        overdue: s.overdue.length,
+        doneToday: s.doneToday,
+        streak: s.streak,
+        last7: s.last7,
+        prev7: s.prev7,
+        onTimeRate: s.hitRate,
+        libraryCount: data ? data.libraryCount : 0,
+        highOpen: s.mix.High,
+        mediumOpen: s.mix.Medium,
+        lowOpen: s.mix.Low
+      },
+      planTasks: openTasks.map((task) => ({ title: task.title, priority: task.priority, dueDate: task.dueDate }))
+    };
+    if (aiWired) return;
+    aiWired = true;
+
+    const explain = $("ai-explain");
+    const plan = $("ai-plan");
+    if (!explain || !plan) return;
+
+    explain.addEventListener("click", async () => {
+      if (!aiState) return;
+      const out = $("ai-explain-out");
+      UI.setLoading(explain, true, "Thinking...");
+      try {
+        const result = await Api.post("/ai/dashboard/explain", aiState.facts);
+        out.textContent = result.text;
+      } catch (error) {
+        out.textContent = error.message;
+      } finally {
+        UI.setLoading(explain, false);
+      }
+    });
+
+    plan.addEventListener("click", async () => {
+      if (!aiState) return;
+      const out = $("ai-plan-out");
+      const minutes = Number($("ai-minutes").value) || 120;
+      UI.setLoading(plan, true, "Thinking...");
+      try {
+        const result = await Api.post("/ai/dashboard/day-plan", { availableMinutes: minutes, openTasks: aiState.planTasks });
+        UI.clear(out);
+        if (result.note) out.appendChild(UI.el("p", { class: "ai-note", text: result.note }));
+        (result.blocks || []).forEach((block) => {
+          out.appendChild(UI.el("div", { class: "ai-block" }, [
+            UI.el("div", { class: "ai-block-head" }, [
+              UI.el("strong", { text: block.order + ". " + block.title }),
+              UI.el("span", { class: "ai-block-min", text: block.minutes + " min" })
+            ]),
+            UI.el("small", { class: "ai-block-why", text: block.why })
+          ]));
+        });
+        out.appendChild(UI.el("a", { class: "btn btn-sm", href: "/focus", text: "Open Focus" }));
+      } catch (error) {
+        UI.clear(out);
+        out.textContent = error.message;
+      } finally {
+        UI.setLoading(plan, false);
+      }
+    });
+  }
+
   async function renderTeams(teams) {
     const host = $("dx-teams");
     UI.clear(host);
@@ -399,6 +471,7 @@
     renderHeatmap(s);
     renderInsights(s);
     renderMix(s, openTasks);
+    renderAiCard(s, openTasks);
     renderPeople(friendData);
     $("library-count").textContent = dashboard ? dashboard.libraryCount : 0;
     renderStart(s, teamList, friendData, dashboard ? dashboard.libraryCount : 0);
