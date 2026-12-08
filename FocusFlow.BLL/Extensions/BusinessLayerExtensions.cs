@@ -41,6 +41,7 @@ public static class BusinessLayerExtensions
         services.Configure<PomodoroOptions>(configuration.GetSection("App:DefaultPomodoro"));
         services.Configure<OAuthOptions>(configuration.GetSection("OAuth"));
         services.Configure<AdminOptions>(configuration.GetSection("Admin"));
+        services.Configure<AiOptions>(configuration.GetSection("Ai"));
         services.Configure<FileStorageOptions>(options => options.RootPath = storagePath);
 
         services.AddSingleton<IClock, Clock>();
@@ -68,6 +69,8 @@ public static class BusinessLayerExtensions
         services.AddScoped<IAdminPerformanceService, AdminPerformanceService>();
         services.AddScoped<IPlatformSettingsService, PlatformSettingsService>();
         services.AddSingleton<IRequestMetricsCollector, RequestMetricsCollector>();
+        services.AddSingleton<IAiQuotaService, AiQuotaService>();
+        services.AddScoped<IAiAssistantService, AiAssistantService>();
 
         services.Configure<CommunityOptions>(configuration.GetSection("Community"));
         services.AddSingleton<IPresenceTracker, PresenceTracker>();

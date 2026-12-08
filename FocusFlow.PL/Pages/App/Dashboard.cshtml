@@ -38,6 +38,30 @@
           <div id="dx-upnext" class="dx-list"></div>
         </section>
 
+        <section class="dx-card" aria-labelledby="dx-ai-title">
+          <div class="dx-card-head">
+            <div>
+              <h2 id="dx-ai-title">Assistant</h2>
+              <p class="dx-card-sub">Plain-English read on your numbers, or a plan for the day.</p>
+            </div>
+          </div>
+          <div class="ai-actions">
+            <button class="btn btn-sm btn-primary" type="button" id="ai-explain">Explain my numbers</button>
+            <label class="ai-minutes" for="ai-minutes">
+              <span>Minutes available</span>
+              <select class="select" id="ai-minutes">
+                <option value="60">60</option>
+                <option value="120" selected>120</option>
+                <option value="180">180</option>
+                <option value="240">240</option>
+              </select>
+            </label>
+            <button class="btn btn-sm" type="button" id="ai-plan">Plan my day</button>
+          </div>
+          <div class="ai-result" id="ai-explain-out"></div>
+          <div class="ai-result" id="ai-plan-out"></div>
+        </section>
+
         <section class="dx-card" aria-labelledby="dx-week-title">
           <div class="dx-card-head">
             <div>

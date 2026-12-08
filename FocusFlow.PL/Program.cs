@@ -1,4 +1,5 @@
 using System.Threading.RateLimiting;
+using FocusFlow.BLL.Services.Implementations.Ai;
 using Microsoft.AspNetCore.Http.Features;
 using Serilog;
 
@@ -21,6 +22,7 @@ builder.Services.Configure<AudienceOptions>(builder.Configuration.GetSection("Au
 builder.Services.AddMemoryCache();
 builder.Services.AddResponseCompression(options => options.EnableForHttps = true);
 builder.Services.AddHttpClient<IGeoIpService, IpWhoIsGeoIpService>();
+builder.Services.AddHttpClient<IAiService, AiService>();
 builder.Services.AddSingleton<IPageVisitQueue, PageVisitQueue>();
 builder.Services.AddHostedService<PageVisitWriter>();
 builder.Services.AddScoped<IAuthEventLogger, AuthEventLogger>();
