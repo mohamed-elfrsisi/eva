@@ -151,10 +151,6 @@ app.UseMiddleware<AudienceTrackingMiddleware>();
 app.MapRazorPages();
 app.MapControllers();
 
-// There is no splash page: "/" sends signed-in users to the dashboard and everyone else to the login page.
-app.MapGet("/", (HttpContext context) =>
-    Results.Redirect(context.User.Identity?.IsAuthenticated == true ? "/dashboard" : "/login"));
-
 // Old static entry points keep working and land on the Razor pages.
 app.MapGet("/login.html", (HttpContext context) => Results.Redirect("/login" + context.Request.QueryString));
 app.MapGet("/signup.html", (HttpContext context) => Results.Redirect("/register" + context.Request.QueryString));

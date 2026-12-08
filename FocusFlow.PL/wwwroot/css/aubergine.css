@@ -546,6 +546,7 @@ body.admin-body.admin-light .admin-country-code{background:var(--a-primary-soft)
 
 
 
+
 .auth-head .auth-eyebrow{margin:0 0 8px!important}
 .auth-state{text-align:center;padding:4px 0 0}
 .auth-state-icon{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;margin:0 auto 18px;font-size:22px;font-weight:800;border:1.5px solid var(--border-default);background:var(--bg-surface);color:var(--text-primary)}
@@ -664,7 +665,3 @@ body.admin-body .admin-section-panel:after,
 body.admin-body .admin-section-panel:before,
 body.admin-body .admin-hostinger-strip:after,
 body.admin-body .admin-hostinger-strip:before{content:none!important;display:none!important}
-
-/* Admin brand: show the logo itself, no tile behind it. */
-body.admin-body .admin-brand-mark{background:transparent!important;box-shadow:none!important;width:auto;height:auto;padding:0}
-body.admin-body .admin-brand-mark img{height:40px;width:auto;display:block}

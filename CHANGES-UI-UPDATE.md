@@ -16,9 +16,3 @@ Front-end only (Razor pages, CSS, JS). No C#, database or API changes.
 - `Dashboard.cshtml`, `dashboard.js`
 - `Profile.cshtml`, `profile.js` (Your ID card), `TeamRoom.cshtml`, `team-room.js` (links to /teams)
 - `aubergine.css` (flat admin cards, appended), `admin.js` (Apex charts forced to solid fill), `i18n.js` (Arabic strings)
-
-## Login / splash update
-- Removed the "Get Started" splash (`Pages/App/Index.cshtml`). `GET /` redirects to `/dashboard` (signed in) or `/login` (Program.cs).
-- Removed the Bemo mascot everywhere (`_Bemo.cshtml`, its JS in `auth-pages.js`, its CSS in `aubergine.css`).
-- All auth pages (login, register, forgot/reset password, verify email, OAuth callback) rebuilt in Slack's sign-in style: white page, logo top-left, "New to Focus Flow? Create an account" top-right, centered "Sign in to Focus Flow", stacked Google / LinkedIn buttons, OR divider, email + password, aubergine "Sign In With Email" button. New `css/slack-auth.css`; `_AuthLayout.cshtml` rewritten.
-- Brand marks in `app.js`, `home.js`, `Teams.cshtml` use `/favicon.svg`; every layout still renders `_Favicons`.
