@@ -444,7 +444,6 @@
 
   function logo(size) {
     const mark = UI.el("span", { class: "logo-mark", "aria-hidden": "true" });
-    mark.appendChild(UI.el("img", { src: "/favicon-192x192.png", alt: "", width: String(size || 40), height: String(size || 40) }));
     return mark;
   }
 
@@ -594,7 +593,6 @@
     const side = UI.el("aside", { class: "ff-sidebar", id: "ff-sidebar", "aria-label": "Workspace sidebar" });
 
     const wsButton = UI.el("button", { class: "ff-ws-btn", type: "button", "aria-haspopup": "menu" }, [
-      UI.el("span", { class: "ff-ws-logo" }, UI.el("img", { src: "/favicon-48x48.png", alt: "", width: "28", height: "28" })),
       UI.el("span", { class: "ff-ws-name", text: "Focus Flow" }),
       UI.el("span", { class: "ff-ws-caret" }, icon("caret"))
     ]);
@@ -628,7 +626,6 @@
 
   function buildRail() {
     const rail = UI.el("nav", { class: "ff-rail", "aria-label": "Main navigation" });
-    rail.appendChild(UI.el("a", { class: "ff-rail-logo", href: "/dashboard", "aria-label": "Focus Flow home", title: "Focus Flow" }, logo(40)));
     const main = UI.el("div", { class: "ff-rail-main" });
     RAIL.forEach((item) => main.appendChild(railItem(item)));
     rail.appendChild(main);
@@ -678,7 +675,6 @@
     if (!railOnly) {
       const bar = UI.el("div", { class: "ff-mobilebar" }, [
         UI.el("button", { class: "ff-mobile-menu", type: "button", id: "nav-toggle", "aria-label": "Open menu", "aria-expanded": "false" }, icon("menu")),
-        UI.el("a", { class: "ff-mobile-brand", href: "/dashboard" }, [logo(26), UI.el("strong", { text: "Focus Flow" })]),
         UI.el("button", { class: "ff-mobile-search", type: "button", "aria-label": "Search" }, icon("search"))
       ]);
       bar.querySelector(".ff-mobile-search").addEventListener("click", () => openQuickSwitcher());

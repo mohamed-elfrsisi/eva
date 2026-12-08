@@ -542,93 +542,10 @@ body.admin-body.admin-light .admin-country-code{background:var(--a-primary-soft)
 .auth-switch{text-align:center;font-size:13.5px;color:var(--text-secondary);margin:22px 0 0}
 .auth-card .auth-switch a{color:var(--warning)}
 
-/* ---------- Bemo mascot ---------- */
-.bemo-stage{display:flex;flex-direction:column;align-items:center;margin:0 0 10px}
-.bemo-speech{position:relative;max-width:342px;padding:10px 14px;border-radius:13px;background:var(--warning);color:#2A1C02;font-size:12.5px;font-weight:700;line-height:1.4;text-align:center;margin-bottom:12px;box-shadow:0 8px 20px rgba(0,0,0,.22)}
-.bemo-speech::after{content:"";position:absolute;left:50%;bottom:-5px;width:10px;height:10px;background:var(--warning);transform:translateX(-50%) rotate(45deg);border-radius:2px}
-.bemo-speech.visible{animation:bemo-bubble .34s cubic-bezier(.22,1.3,.42,1)}
-.bemo-character{position:relative;width:136px;height:132px;transform-origin:50% 90%;animation:bemo-float 4.2s ease-in-out infinite}
-.bemo-character.react .bemo-head{animation:bemo-pop .34s cubic-bezier(.22,1.35,.4,1)}
-.bemo-antenna{position:absolute;left:50%;top:-9px;width:3px;height:23px;background:var(--warning);transform:translateX(-50%);border-radius:3px;z-index:1}
-.bemo-antenna i{position:absolute;left:50%;top:-9px;width:13px;height:13px;background:var(--warning);border-radius:50%;transform:translateX(-50%);box-shadow:0 0 0 3px rgba(236,178,46,.16)}
-.bemo-ear{position:absolute;top:52px;width:24px;height:38px;background:#4A154B;border:1.5px solid #7C3085;border-radius:12px;z-index:0}
-.bemo-ear.left{left:2px}.bemo-ear.right{right:2px}
-.bemo-head{position:absolute;left:11px;top:22px;width:114px;height:96px;background:#611F69;border:1.5px solid #7C3085;border-radius:36px;z-index:2;box-shadow:inset 0 -8px 0 rgba(0,0,0,.13),0 12px 24px rgba(0,0,0,.24);transition:transform .22s ease}
-.bemo-body{position:absolute;left:34px;bottom:0;width:68px;height:31px;background:#4A154B;border:1.5px solid #7C3085;border-radius:16px 16px 24px 24px;z-index:1}
-.bemo-body i{position:absolute;left:50%;top:8px;width:20px;height:12px;border-radius:8px;background:rgba(236,178,46,.58);transform:translateX(-50%)}
-.bemo-brow{position:absolute;top:28px;width:17px;height:3.5px;border-radius:3px;background:#C18BE3;transition:transform .2s}
-.bemo-brow.left{left:24px}.bemo-brow.right{right:24px}
-.bemo-eye{position:absolute;top:35px;width:21px;height:23px;border-radius:50%;background:#F7F2FA;display:grid;place-items:center;overflow:hidden;transition:transform .18s,height .18s,opacity .18s}
-.bemo-eye.left{left:22px}.bemo-eye.right{right:22px}
-.bemo-eye i{width:9px;height:9px;border-radius:50%;background:#2A1C02;transition:transform .2s,width .2s,height .2s}
-.bemo-blush{position:absolute;top:60px;width:13px;height:7px;border-radius:50%;background:rgba(236,178,46,.7);opacity:.72;transition:opacity .2s,transform .2s}
-.bemo-blush.left{left:15px}.bemo-blush.right{right:15px}
-.bemo-mouth{position:absolute;left:50%;top:60px;width:24px;height:12px;transform:translateX(-50%);border-bottom:3px solid var(--warning);border-radius:0 0 16px 16px;transition:all .2s;overflow:hidden;display:grid;place-items:center}
-.bemo-mouth i{width:10px;height:5px;border-radius:0 0 8px 8px;background:var(--warning);opacity:.9;transition:all .2s}
-.bemo-hand{position:absolute;top:38px;width:25px;height:25px;border-radius:50%;background:var(--warning);border:2px solid #D99A17;opacity:0;z-index:4;transition:transform .26s cubic-bezier(.22,1.2,.42,1),opacity .18s,top .26s;box-shadow:0 4px 8px rgba(0,0,0,.18)}
-.bemo-hand.left{left:17px}.bemo-hand.right{right:17px}
 
-.bemo-character[data-mood="hello"] .bemo-hand.right{opacity:1;top:19px;right:8px;transform:rotate(-18deg);animation:bemo-wave .8s ease-in-out infinite}
-.bemo-character[data-mood="hello"] .bemo-head{transform:rotate(-2deg)}
-.bemo-character[data-mood="hello"] .bemo-mouth{width:27px}
-.bemo-character[data-mood="typing"] .bemo-head{transform:rotate(2.5deg)}
-.bemo-character[data-mood="shy"] .bemo-hand{opacity:1;top:33px;transform:scale(1.06)}
-.bemo-character[data-mood="shy"] .bemo-eye{height:2px;transform:translateY(8px)}
-.bemo-character[data-mood="shy"] .bemo-brow{transform:translateY(3px) rotate(7deg)}
-.bemo-character[data-mood="shy"] .bemo-mouth{width:13px;height:8px;border-bottom-width:2.5px}
-.bemo-character[data-mood="wow"] .bemo-hand{opacity:0;top:64px}
-.bemo-character[data-mood="wow"] .bemo-eye{transform:scale(1.14)}
-.bemo-character[data-mood="wow"] .bemo-eye i{width:8px;height:8px}
-.bemo-character[data-mood="wow"] .bemo-mouth{width:17px;height:17px;border:3px solid var(--warning);border-radius:50%;top:58px}
-.bemo-character[data-mood="wow"] .bemo-mouth i{opacity:0}
-.bemo-character[data-mood="wow"] .bemo-antenna i{box-shadow:0 0 0 5px rgba(236,178,46,.22),0 0 16px rgba(236,178,46,.6)}
-.bemo-character[data-mood="happy"] .bemo-head{transform:translateY(-3px)}
-.bemo-character[data-mood="happy"] .bemo-eye{height:8px;transform:translateY(4px)}
-.bemo-character[data-mood="happy"] .bemo-mouth{width:31px;height:15px;top:58px}
-.bemo-character[data-mood="happy"] .bemo-blush{opacity:1;transform:scale(1.2)}
-.bemo-character[data-mood="thinking"] .bemo-head{transform:rotate(-4deg)}
-.bemo-character[data-mood="thinking"] .bemo-brow.left{transform:rotate(-14deg) translateY(-2px)}
-.bemo-character[data-mood="thinking"] .bemo-mouth{width:17px;height:3px;border-bottom-width:3px;top:64px;border-radius:3px}
-.bemo-character[data-mood="thinking"] .bemo-mouth i{opacity:0}
 
-@keyframes bemo-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
-@keyframes bemo-pop{0%{transform:scale(1)}45%{transform:scale(1.055)}100%{transform:scale(1)}}
-@keyframes bemo-wave{0%,100%{transform:rotate(-18deg)}50%{transform:rotate(14deg)}}
-@keyframes bemo-bubble{0%{transform:scale(.94) translateY(3px);opacity:.4}100%{transform:none;opacity:1}}
 
-/* Bemo polish: grounded shadow, blinking eyes, sparkles and richer reactions. */
-.bemo-stage{position:relative;padding-top:4px}
-.bemo-character{cursor:pointer;z-index:1}
-.bemo-character:active .bemo-head{transform:translateY(-1px) scale(.985)}
-.bemo-shadow{position:absolute;left:50%;bottom:-7px;width:72px;height:13px;border-radius:50%;background:rgba(0,0,0,.34);filter:blur(4px);transform:translateX(-50%);z-index:0;animation:bemo-shadow 4.2s ease-in-out infinite}
-.bemo-spark{position:absolute;color:var(--warning);font-size:14px;line-height:1;opacity:0;z-index:5;pointer-events:none;text-shadow:0 0 12px rgba(236,178,46,.45);transform:scale(.4)}
-.bemo-spark.s1{left:-14px;top:34px;font-size:12px}
-.bemo-spark.s2{right:-13px;top:20px;animation-delay:.22s}
-.bemo-spark.s3{left:-5px;top:94px;font-size:10px;animation-delay:.44s}
-.bemo-spark.s4{right:-2px;top:102px;font-size:11px;animation-delay:.66s}
-.bemo-character[data-mood="hello"] .bemo-spark,
-.bemo-character[data-mood="happy"] .bemo-spark,
-.bemo-character[data-mood="wow"] .bemo-spark{animation:bemo-sparkle 1.8s ease-in-out infinite}
-.bemo-character .bemo-spark.s2{animation-delay:.22s}
-.bemo-character .bemo-spark.s3{animation-delay:.44s}
-.bemo-character .bemo-spark.s4{animation-delay:.66s}
-.bemo-lid{position:absolute;inset:-1px;border-radius:inherit;background:#611F69;transform-origin:50% 0;animation:bemo-blink 5.8s infinite;z-index:2}
-.bemo-eye i{position:relative;z-index:1;box-shadow:inset -2px -2px 0 rgba(0,0,0,.16)}
-.bemo-eye i::after{content:"";position:absolute;left:2px;top:1px;width:3px;height:3px;border-radius:50%;background:#fff;opacity:.9}
-.bemo-character[data-mood="shy"] .bemo-lid,
-.bemo-character[data-mood="happy"] .bemo-lid,
-.bemo-character[data-mood="wow"] .bemo-lid{display:none}
-.bemo-character[data-mood="happy"] .bemo-body i,
-.bemo-character[data-mood="idle"] .bemo-body i{animation:bemo-breathe 2.4s ease-in-out infinite}
-.bemo-character[data-mood="typing"] .bemo-hand.right{opacity:1;top:31px;right:20px;transform:scale(.92);animation:bemo-tap .48s ease-in-out infinite}
-.bemo-character[data-mood="sending"] .bemo-antenna i{animation:bemo-signal .85s ease-in-out infinite}
-.bemo-character[data-mood="sending"] .bemo-mouth{width:15px;height:15px;top:59px;border:3px solid var(--warning);border-radius:50%}
-.bemo-character[data-mood="sending"] .bemo-mouth i{opacity:0}
-.bemo-character[data-mood="sending"] .bemo-eye i{animation:bemo-look .9s ease-in-out infinite alternate}
-.bemo-character[data-mood="thinking"] .bemo-spark{animation:none;opacity:0}
-.bemo-character[data-mood="sympathy"] .bemo-head{transform:rotate(3deg)}
-.bemo-character[data-mood="sympathy"] .bemo-mouth{width:16px;height:3px;border-bottom-width:3px;top:65px;border-radius:3px}
-.bemo-character[data-mood="sympathy"] .bemo-mouth i{opacity:0}
+
 
 .auth-head .auth-eyebrow{margin:0 0 8px!important}
 .auth-state{text-align:center;padding:4px 0 0}
@@ -640,13 +557,6 @@ body.admin-body.admin-light .admin-country-code{background:var(--a-primary-soft)
 .auth-state .auth-submit{text-decoration:none}
 .auth-state .auth-submit:hover{text-decoration:none}
 
-@keyframes bemo-blink{0%,92%,100%{transform:scaleY(0)}94%,96%{transform:scaleY(1)}}
-@keyframes bemo-sparkle{0%,100%{opacity:0;transform:scale(.35) rotate(-8deg)}45%{opacity:1;transform:scale(1.05) rotate(8deg)}}
-@keyframes bemo-shadow{0%,100%{transform:translateX(-50%) scale(1);opacity:.8}50%{transform:translateX(-50%) scale(.86);opacity:.55}}
-@keyframes bemo-breathe{0%,100%{transform:translateX(-50%) scaleX(1);opacity:.9}50%{transform:translateX(-50%) scaleX(.84);opacity:.62}}
-@keyframes bemo-tap{0%,100%{transform:scale(.92) translateY(0)}50%{transform:scale(.92) translateY(-3px)}}
-@keyframes bemo-signal{0%,100%{box-shadow:0 0 0 3px rgba(236,178,46,.16),0 0 0 rgba(236,178,46,0)}50%{box-shadow:0 0 0 6px rgba(236,178,46,.2),0 0 18px rgba(236,178,46,.7)}}
-@keyframes bemo-look{from{transform:translateX(-2px)}to{transform:translateX(2px)}}
 
 @media(max-width:860px){
   .auth-split{grid-template-columns:1fr}
@@ -656,12 +566,8 @@ body.admin-body.admin-light .admin-country-code{background:var(--a-primary-soft)
 }
 @media(max-width:400px){
   .oauth-buttons{grid-template-columns:1fr}
-  .bemo-character{transform:scale(.92)}
 }
 @media(prefers-reduced-motion:reduce){
-  .bemo-character,.bemo-character .bemo-head,.bemo-hand,.bemo-speech.visible,
-  .bemo-shadow,.bemo-spark,.bemo-lid,.bemo-antenna i,.bemo-body i,.bemo-eye i,
-  .bemo-character,.bemo-character *{animation:none!important;transition:none!important}
 }
 
 /* ---------- Profile preferences ---------- */

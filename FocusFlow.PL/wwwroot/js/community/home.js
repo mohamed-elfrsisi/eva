@@ -94,7 +94,6 @@
       }
       const settings = UI.el("a", { class: "btn", href: "/team-room?teamId=" + teamId, text: room.isOwner ? "Team settings" : "Team room" });
       root.appendChild(UI.el("div", { class: "ws-home-hero" }, [
-        UI.el("span", { class: "ws-home-logo" }, UI.el("img", { src: "/favicon-192x192.png", alt: "", width: "56", height: "56" })),
         UI.el("div", { class: "ws-home-copy" }, [
           UI.el("h1", { text: room.teamName }),
           UI.el("p", { text: room.memberCount + (room.memberCount === 1 ? " member" : " members") + " · " + room.studyMode + " mode · " + room.accessMode + " access · you are " + (room.role || "a member") })

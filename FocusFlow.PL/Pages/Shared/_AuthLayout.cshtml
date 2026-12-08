@@ -1,5 +1,6 @@
 @{
     var title = ViewData["Title"] as string ?? "Focus Flow";
+    
 }
 <!doctype html>
 <html lang="en">
@@ -8,38 +9,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>@title — Focus Flow</title>
   <partial name="_Favicons" />
-  <link rel="stylesheet" href="/css/site.css" asp-append-version="true">
-  <link rel="stylesheet" href="/css/aubergine.css" asp-append-version="true">
 </head>
-<body class="auth-shell auth-body">
-  <main class="auth-split">
-    <aside class="auth-hero">
-      <a class="auth-brand" href="/">
-        <img src="/favicon-192x192.png" alt="" width="44" height="44">
-        <span>Focus Flow</span>
-      </a>
-      <div class="auth-hero-copy">
-        <p class="auth-eyebrow">Study with intention</p>
-        <h2>Study together.<br>Stay focused.</h2>
-        <p>Plan your tasks, run Pomodoro sessions, and keep each other going in live team rooms.</p>
-        <ul class="auth-points">
-          <li><span class="dot">1</span><span><b>Plan</b> your day with priorities and due dates</span></li>
-          <li><span class="dot gold">2</span><span><b>Focus</b> with a timer that survives a refresh</span></li>
-          <li><span class="dot">3</span><span><b>Grow</b> with a team leaderboard and shared sessions</span></li>
-        </ul>
-      </div>
-      <p class="auth-hero-foot">Focused study, calmer days.</p>
-    </aside>
+      <span>Focus Flow</span>
+    </a>
 
-    <section class="auth-main">
-      <div class="auth-card">
-        <a class="auth-brand-compact" href="/">
-          <img src="/favicon-192x192.png" alt="" width="36" height="36">
-          <span>Focus Flow</span>
-        </a>
-        @RenderBody()
-      </div>
-    </section>
+      @RenderBody()
+    </div>
   </main>
   <script src="/js/auth-pages.js" defer></script>
   @await RenderSectionAsync("Scripts", required: false)
